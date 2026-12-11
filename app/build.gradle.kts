@@ -14,6 +14,17 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
+
+        val envProps = mutableMapOf<String, String>()
+        val envFile = rootProject.file(".env")
+        if (envFile.exists()) {
+            envFile.readLines().forEach { line ->
+                val parts = line.split("=", limit = 2)
+                if (parts.size == 2) envProps[parts[0].trim()] = parts[1].trim()
+            }
+        }
+        buildConfigField("String", "SUPABASE_URL", "\"${envProps["SUPABASE_URL"] ?: ""}\"")
+        buildConfigField("String", "SUPABASE_ANON_KEY", "\"${envProps["SUPABASE_ANON_KEY"] ?: ""}\"")
     }
 
     buildTypes {
@@ -27,6 +38,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

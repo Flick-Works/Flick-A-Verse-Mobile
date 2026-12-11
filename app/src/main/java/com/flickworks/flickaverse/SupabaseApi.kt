@@ -44,8 +44,8 @@ data class AppUser(
 )
 
 object SupabaseApi {
-    const val SUPABASE_URL = "https://fpshbmsaluyfwihbmlhj.supabase.co"
-    const val SUPABASE_ANON_KEY = "sb_publishable_GtQFTB1UyYO0wK6Z4vFpOw_OBqtxb51"
+    val SUPABASE_URL: String = BuildConfig.SUPABASE_URL
+    val SUPABASE_ANON_KEY: String = BuildConfig.SUPABASE_ANON_KEY
 
     private fun postRpc(fn: String, payload: JSONObject): String {
         val url = URL("$SUPABASE_URL/rest/v1/rpc/$fn")
