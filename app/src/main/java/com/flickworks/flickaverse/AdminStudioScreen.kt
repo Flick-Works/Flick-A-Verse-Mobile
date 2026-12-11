@@ -1,0 +1,444 @@
+package com.flickworks.flickaverse
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.util.Base64
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+
+private data class TvMazeSuggestion(
+    val id: Int,
+    val title: String,
+    val year: String,
+    val poster: String?,
+    val summary: String
+)
+
+@Composable
+fun AdminStudioScreen(
+    isDark: Boolean,
+    userId: Int,
+    allSeries: List<SeriesItem>,
+    initialEdit: SeriesItem?,
+    onSaved: () -> Unit,
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val statuses = listOf("Plan to Watch", "Watching", "Completed", "On Hold", "Dropped")
+
+    var selectedEdit by remember { mutableStateOf(initialEdit) }
+    var pickerQuery by remember { mutableStateOf("") }
+    var title by remember { mutableStateOf(initialEdit?.title ?: "") }
+    var total by remember { mutableStateOf(initialEdit?.seasonsTotal?.toString() ?: "") }
+    var watched by remember { mutableStateOf(initialEdit?.seasonsWatched?.toString() ?: "0") }
+    var status by remember { mutableStateOf(initialEdit?.status ?: "Plan to Watch") }
+    var posterUrl by remember { mutableStateOf(initialEdit?.posterPath ?: "") }
+    var desc by remember { mutableStateOf(initialEdit?.description ?: "") }
+    var saving by remember { mutableStateOf(false) }
+    var err by remember { mutableStateOf("") }
+
+    // TVMaze Live Autocomplete state
+    var suggestions by remember { mutableStateOf<List<TvMazeSuggestion>>(emptyList()) }
+    var suppressSuggest by remember { mutableStateOf(false) }
+
+    LaunchedEffect(title, selectedEdit) {
+        if (selectedEdit != null || suppressSuggest || title.trim().length < 2) {
+            suggestions = emptyList()
+            return@LaunchedEffect
+        }
+        delay(350)
+        suggestions = withContext(Dispatchers.IO) {
+            try {
+                val q = URLEncoder.encode(title.trim(), "UTF-8")
+                val conn = (URL("https://api.tvmaze.com/search/shows?q=$q").openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 5000
+                    readTimeout = 5000
+                }
+                if (conn.responseCode !in 200..299) return@withContext emptyList()
+                val arr = JSONArray(conn.inputStream.bufferedReader().readText())
+                buildList {
+                    for (i in 0 until minOf(5, arr.length())) {
+                        val show = arr.getJSONObject(i).getJSONObject("show")
+                        val rawSummary = if (show.isNull("summary")) "" else show.optString("summary", "")
+                        val cleanSummary = rawSummary.replace(Regex("<[^>]*>"), "").trim()
+                        val premiered = if (show.isNull("premiered")) "" else show.optString("premiered", "")
+                        add(
+                            TvMazeSuggestion(
+                                id = show.getInt("id"),
+                                title = show.optString("name", ""),
+                                year = premiered.take(4),
+                                poster = show.optJSONObject("image")?.optString("original")
+                                    ?: show.optJSONObject("image")?.optString("medium"),
+                                summary = cleanSummary
+                            )
+                        )
+                    }
+                }
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+    }
+
+    val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val encoded = withContext(Dispatchers.IO) {
+                try {
+                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                        val orig = BitmapFactory.decodeStream(stream) ?: return@withContext null
+                        val maxW = 600
+                        val bmp = if (orig.width > maxW) {
+                            val h = (orig.height * maxW) / orig.width
+                            Bitmap.createScaledBitmap(orig, maxW, h, true)
+                        } else orig
+                        val baos = ByteArrayOutputStream()
+                        bmp.compress(Bitmap.CompressFormat.JPEG, 82, baos)
+                        "data:image/jpeg;base64," + Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+                    }
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            if (encoded != null) {
+                posterUrl = encoded
+                err = ""
+            } else {
+                err = "Could not read selected image."
+            }
+        }
+    }
+
+    fun loadItem(item: SeriesItem?) {
+        selectedEdit = item
+        suppressSuggest = true
+        title = item?.title ?: ""
+        total = item?.seasonsTotal?.toString() ?: ""
+        watched = item?.seasonsWatched?.toString() ?: "0"
+        status = item?.status ?: "Plan to Watch"
+        posterUrl = item?.posterPath ?: ""
+        desc = item?.description ?: ""
+        suggestions = emptyList()
+        err = ""
+    }
+
+    val bg = if (isDark) Color(0xFF070709) else Color(0xFFF6F6F9)
+    val cardBg = if (isDark) Color(0x14FFFFFF) else Color.White
+    val borderColor = if (isDark) Color(0x28FFFFFF) else Color(0x1A000000)
+    val textPrimary = if (isDark) Color.White else Color(0xFF111115)
+    val textMuted = if (isDark) Color(0xFFA1A1AA) else Color(0xFF52525B)
+    val cinemaRed = Color(0xFFE50914)
+
+    val quickMatches = remember(allSeries, pickerQuery) {
+        val q = pickerQuery.trim().lowercase()
+        if (q.isEmpty()) emptyList() else allSeries.filter { it.title.lowercase().contains(q) }.take(5)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(bg)
+            .windowInsetsPadding(WindowInsets.systemBars)
+            .verticalScroll(rememberScrollState())
+            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 104.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = textPrimary)
+                }
+                Column {
+                    Text("ADMIN STUDIO", fontFamily = ManropeFont, color = cinemaRed, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                    Text(if (selectedEdit != null) "Edit Series" else "Add Series", fontFamily = SyneFont, color = textPrimary, fontSize = 22.sp)
+                }
+            }
+            if (selectedEdit != null) {
+                TextButton(onClick = { loadItem(null); suppressSuggest = false }) {
+                    Text("+ New", color = cinemaRed, fontFamily = ManropeFont, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+
+        // Quick Find & Edit search
+        Surface(shape = RoundedCornerShape(18.dp), color = cardBg, border = BorderStroke(1.dp, borderColor)) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = pickerQuery,
+                    onValueChange = { pickerQuery = it },
+                    label = { Text("Find & Edit existing series...", fontFamily = ManropeFont, fontSize = 12.sp) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                quickMatches.forEach { m ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                loadItem(m)
+                                pickerQuery = ""
+                            }
+                            .padding(vertical = 8.dp, horizontal = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(m.title, fontFamily = ManropeFont, color = textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(m.status, fontFamily = ManropeFont, color = cinemaRed, fontSize = 11.sp)
+                    }
+                }
+            }
+        }
+
+        // Main Form Card
+        Surface(shape = RoundedCornerShape(22.dp), color = cardBg, border = BorderStroke(1.dp, borderColor)) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (err.isNotEmpty()) Text(err, color = Color(0xFFEF4444), fontFamily = ManropeFont, fontSize = 12.sp)
+
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = {
+                        suppressSuggest = false
+                        title = it
+                    },
+                    label = { Text("Series Name (auto-searches TVMaze)", fontFamily = ManropeFont) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                // TVMaze Autocomplete Suggestions
+                if (suggestions.isNotEmpty()) {
+                    Surface(shape = RoundedCornerShape(14.dp), color = if (isDark) Color(0xFF1A181E) else Color(0xFFF0F0F5), border = BorderStroke(1.dp, borderColor)) {
+                        Column(modifier = Modifier.padding(6.dp)) {
+                            suggestions.forEach { sg ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            suppressSuggest = true
+                                            title = sg.title
+                                            if (sg.poster != null) posterUrl = sg.poster
+                                            if (sg.summary.isNotBlank()) desc = sg.summary
+                                            suggestions = emptyList()
+                                            scope.launch {
+                                                val seasonsCount = withContext(Dispatchers.IO) {
+                                                    try {
+                                                        val conn = URL("https://api.tvmaze.com/shows/${sg.id}/seasons").openConnection() as HttpURLConnection
+                                                        if (conn.responseCode in 200..299) {
+                                                            JSONArray(conn.inputStream.bufferedReader().readText()).length()
+                                                        } else 0
+                                                    } catch (_: Exception) { 0 }
+                                                }
+                                                if (seasonsCount > 0) total = seasonsCount.toString()
+                                            }
+                                        }
+                                        .padding(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    AsyncImage(
+                                        model = sg.poster,
+                                        contentDescription = sg.title,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.size(width = 34.dp, height = 48.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF27272A))
+                                    )
+                                    Column {
+                                        Text(sg.title, fontFamily = ManropeFont, color = textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                        if (sg.year.isNotBlank()) {
+                                            Text(sg.year, fontFamily = ManropeFont, color = textMuted, fontSize = 11.sp)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = total,
+                        onValueChange = { total = it },
+                        label = { Text("Total Seasons", fontFamily = ManropeFont) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = watched,
+                        onValueChange = { watched = it },
+                        label = { Text("Watched", fontFamily = ManropeFont) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Text("Status", fontFamily = ManropeFont, color = textMuted, fontSize = 12.sp)
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    statuses.forEach { st ->
+                        val sel = status == st
+                        FilterChip(
+                            selected = sel,
+                            onClick = { status = st },
+                            label = { Text(st, fontFamily = ManropeFont, fontSize = 12.sp) },
+                            shape = CircleShape,
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = cinemaRed,
+                                selectedLabelColor = Color.White
+                            )
+                        )
+                    }
+                }
+
+                // Poster URL + Upload from Gallery
+                OutlinedTextField(
+                    value = if (posterUrl.startsWith("data:image")) "(Uploaded image ready)" else posterUrl,
+                    onValueChange = { posterUrl = it },
+                    label = { Text("Poster URL (or upload below)", fontFamily = ManropeFont) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedButton(
+                        onClick = { galleryLauncher.launch("image/*") },
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, cinemaRed),
+                        modifier = Modifier.weight(1f).height(44.dp)
+                    ) {
+                        Icon(Icons.Default.Upload, contentDescription = null, tint = cinemaRed, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Upload from Gallery", fontFamily = ManropeFont, color = cinemaRed, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    if (posterUrl.isNotBlank()) {
+                        AsyncImage(
+                            model = decodePosterModel(posterUrl),
+                            contentDescription = "Preview",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(width = 40.dp, height = 56.dp).clip(RoundedCornerShape(8.dp))
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = desc,
+                    onValueChange = { desc = it },
+                    label = { Text("Synopsis / Notes", fontFamily = ManropeFont) },
+                    maxLines = 4,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    if (selectedEdit != null) {
+                        OutlinedButton(
+                            onClick = {
+                                scope.launch {
+                                    saving = true
+                                    try {
+                                        SupabaseApi.deleteSeries(selectedEdit!!.id, userId)
+                                        onSaved()
+                                    } catch (e: Exception) {
+                                        err = e.message ?: "Delete failed"
+                                        saving = false
+                                    }
+                                }
+                            },
+                            enabled = !saving,
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, Color(0xFFEF4444)),
+                            modifier = Modifier.height(48.dp)
+                        ) {
+                            Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color(0xFFEF4444))
+                        }
+                    }
+
+                    Button(
+                        onClick = {
+                            if (title.isBlank()) {
+                                err = "Series name is required."
+                                return@Button
+                            }
+                            val t = total.toIntOrNull() ?: 0
+                            val w = watched.toIntOrNull() ?: 0
+                            if (t > 0 && w > t) {
+                                err = "Watched cannot exceed total seasons."
+                                return@Button
+                            }
+                            val finalStatus = if (t > 0 && w == t) "Completed" else status
+                            scope.launch {
+                                saving = true
+                                try {
+                                    SupabaseApi.saveSeries(
+                                        id = selectedEdit?.id,
+                                        userId = userId,
+                                        title = title.trim(),
+                                        seasonsTotal = t,
+                                        seasonsWatched = w,
+                                        status = finalStatus,
+                                        description = desc.trim().ifEmpty { null },
+                                        posterPath = posterUrl.trim().ifEmpty { null }
+                                    )
+                                    onSaved()
+                                } catch (e: Exception) {
+                                    err = e.message ?: "Save failed"
+                                    saving = false
+                                }
+                            }
+                        },
+                        enabled = !saving,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(containerColor = cinemaRed),
+                        modifier = Modifier.weight(1f).height(48.dp)
+                    ) {
+                        Text(if (saving) "Saving..." else if (selectedEdit != null) "Save Changes" else "Add Series", fontFamily = ManropeFont, color = Color.White, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+    }
+}
