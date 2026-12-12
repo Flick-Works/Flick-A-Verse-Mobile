@@ -12,6 +12,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -26,7 +28,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun SuperAdminScreen(
     isDark: Boolean,
-    adminId: Int,
+    adminEmail: String,
     onPendingCountChanged: (Int) -> Unit,
     onBack: () -> Unit
 ) {
@@ -35,13 +37,16 @@ fun SuperAdminScreen(
     var loading by remember { mutableStateOf(true) }
     var filterTab by remember { mutableStateOf("all") }
     var errorMsg by remember { mutableStateOf("") }
+    var inspectingEmail by remember { mutableStateOf<String?>(null) }
+    var inspectingSeries by remember { mutableStateOf<List<SeriesItem>>(emptyList()) }
+    var editingUserSeries by remember { mutableStateOf<SeriesItem?>(null) }
 
     fun loadUsers() {
         scope.launch {
             loading = true
             errorMsg = ""
             try {
-                val list = SupabaseApi.adminListUsers(adminId)
+                val list = FirebaseRepo.listUsers(adminEmail)
                 users = list
                 onPendingCountChanged(list.count { it.status == "pending" })
             } catch (e: Exception) {
@@ -53,6 +58,23 @@ fun SuperAdminScreen(
     }
 
     LaunchedEffect(Unit) { loadUsers() }
+
+    if (editingUserSeries != null && inspectingEmail != null) {
+        AdminStudioScreen(
+            isDark = isDark,
+            ownerEmail = inspectingEmail!!,
+            allSeries = inspectingSeries,
+            initialEdit = editingUserSeries,
+            onSaved = {
+                editingUserSeries = null
+                scope.launch {
+                    inspectingSeries = FirebaseRepo.fetchSeries(inspectingEmail!!)
+                }
+            },
+            onBack = { editingUserSeries = null }
+        )
+        return
+    }
 
     val bg = if (isDark) Color(0xFF070709) else Color(0xFFF6F6F9)
     val cardBg = if (isDark) Color(0x14FFFFFF) else Color.White
@@ -156,13 +178,13 @@ fun SuperAdminScreen(
                                 }
                             }
 
-                            if (u.id != adminId) {
+                            if (!u.email.equals(adminEmail, ignoreCase = true)) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                     if (u.status == "pending") {
                                         Button(
                                             onClick = {
                                                 scope.launch {
-                                                    SupabaseApi.adminManageUser(adminId, u.id, "approve")
+                                                    FirebaseRepo.manageUser(u.email, "approve")
                                                     loadUsers()
                                                 }
                                             },
@@ -183,7 +205,7 @@ fun SuperAdminScreen(
                                         Button(
                                             onClick = {
                                                 scope.launch {
-                                                    SupabaseApi.adminManageUser(adminId, u.id, "approve")
+                                                    FirebaseRepo.manageUser(u.email, "approve")
                                                     loadUsers()
                                                 }
                                             },
@@ -200,7 +222,7 @@ fun SuperAdminScreen(
                                         OutlinedButton(
                                             onClick = {
                                                 scope.launch {
-                                                    SupabaseApi.adminManageUser(adminId, u.id, "ban")
+                                                    FirebaseRepo.manageUser(u.email, "ban")
                                                     loadUsers()
                                                 }
                                             },
@@ -216,7 +238,20 @@ fun SuperAdminScreen(
                                     OutlinedButton(
                                         onClick = {
                                             scope.launch {
-                                                SupabaseApi.adminManageUser(adminId, u.id, "delete")
+                                                inspectingEmail = u.email
+                                                inspectingSeries = FirebaseRepo.fetchSeries(u.email)
+                                            }
+                                        },
+                                        shape = CircleShape,
+                                        border = BorderStroke(1.dp, borderColor),
+                                        modifier = Modifier.height(38.dp)
+                                    ) {
+                                        Icon(Icons.Default.List, contentDescription = "Series", tint = textPrimary, modifier = Modifier.size(16.dp))
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            scope.launch {
+                                                FirebaseRepo.manageUser(u.email, "delete")
                                                 loadUsers()
                                             }
                                         },
@@ -233,6 +268,50 @@ fun SuperAdminScreen(
                 }
             }
         }
+    }
+
+    if (inspectingEmail != null) {
+        AlertDialog(
+            onDismissRequest = { inspectingEmail = null },
+            containerColor = if (isDark) Color(0xFF141216) else Color.White,
+            title = { Text("${inspectingEmail}'s Series (${inspectingSeries.size})", fontFamily = SyneFont, color = textPrimary, fontSize = 16.sp) },
+            text = {
+                if (inspectingSeries.isEmpty()) {
+                    Text("No series added yet.", fontFamily = ManropeFont, color = textMuted)
+                } else {
+                    LazyColumn(modifier = Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(inspectingSeries, key = { it.docId }) { s ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(s.title, fontFamily = ManropeFont, color = textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("${s.status} · S${s.seasonsWatched}/${s.seasonsTotal}", fontFamily = ManropeFont, color = textMuted, fontSize = 11.sp)
+                                }
+                                IconButton(onClick = { editingUserSeries = s }) {
+                                    Icon(Icons.Default.Edit, contentDescription = "Edit", tint = cinemaRed, modifier = Modifier.size(18.dp))
+                                }
+                                IconButton(onClick = {
+                                    scope.launch {
+                                        FirebaseRepo.deleteSeries(s.docId)
+                                        inspectingSeries = FirebaseRepo.fetchSeries(inspectingEmail!!)
+                                    }
+                                }) {
+                                    Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { inspectingEmail = null }) {
+                    Text("Close", fontFamily = ManropeFont, color = textPrimary)
+                }
+            }
+        )
     }
 }
 

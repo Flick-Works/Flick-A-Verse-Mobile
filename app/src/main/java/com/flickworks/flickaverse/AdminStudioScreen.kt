@@ -52,7 +52,7 @@ private data class TvMazeSuggestion(
 @Composable
 fun AdminStudioScreen(
     isDark: Boolean,
-    userId: Int,
+    ownerEmail: String,
     allSeries: List<SeriesItem>,
     initialEdit: SeriesItem?,
     onSaved: () -> Unit,
@@ -175,6 +175,7 @@ fun AdminStudioScreen(
             .fillMaxSize()
             .background(bg)
             .windowInsetsPadding(WindowInsets.systemBars)
+            .imePadding()
             .verticalScroll(rememberScrollState())
             .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -380,7 +381,7 @@ fun AdminStudioScreen(
                                 scope.launch {
                                     saving = true
                                     try {
-                                        SupabaseApi.deleteSeries(selectedEdit!!.id, userId)
+                                        FirebaseRepo.deleteSeries(selectedEdit!!.docId)
                                         onSaved()
                                     } catch (e: Exception) {
                                         err = e.message ?: "Delete failed"
@@ -413,9 +414,9 @@ fun AdminStudioScreen(
                             scope.launch {
                                 saving = true
                                 try {
-                                    SupabaseApi.saveSeries(
-                                        id = selectedEdit?.id,
-                                        userId = userId,
+                                    FirebaseRepo.saveSeries(
+                                        docId = selectedEdit?.docId,
+                                        ownerEmail = ownerEmail,
                                         title = title.trim(),
                                         seasonsTotal = t,
                                         seasonsWatched = w,

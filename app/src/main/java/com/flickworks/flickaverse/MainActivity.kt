@@ -4,6 +4,9 @@ import android.app.Activity
 import android.content.Context
 import android.os.Bundle
 import android.util.Base64
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -89,8 +92,7 @@ fun FlickAVerseRoot() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("flick_prefs", Context.MODE_PRIVATE) }
     var isDark by remember { mutableStateOf(prefs.getBoolean("is_dark", true)) }
-    var isLoggedIn by remember { mutableStateOf(prefs.getBoolean("remember_me", false) && prefs.getInt("user_id", 0) > 0) }
-    var userId by remember { mutableIntStateOf(prefs.getInt("user_id", 0)) }
+    var isLoggedIn by remember { mutableStateOf(prefs.getBoolean("remember_me", false) && !prefs.getString("user_email", "").isNullOrBlank()) }
     var userRole by remember { mutableStateOf(prefs.getString("user_role", "user") ?: "user") }
     var userEmail by remember { mutableStateOf(prefs.getString("user_email", "") ?: "") }
 
@@ -104,13 +106,11 @@ fun FlickAVerseRoot() {
         if (!isLoggedIn) {
             LoginScreen(
                 isDark = isDark,
-                onSuccess = { id, role, email, remember ->
-                    userId = id
+                onSuccess = { role, email, remember ->
                     userRole = role
                     userEmail = email
                     prefs.edit()
                         .putBoolean("remember_me", remember)
-                        .putInt("user_id", id)
                         .putString("user_role", role)
                         .putString("user_email", email)
                         .apply()
@@ -120,7 +120,6 @@ fun FlickAVerseRoot() {
         } else {
             FlickAVerseHome(
                 isDark = isDark,
-                userId = userId,
                 userRole = userRole,
                 userEmail = userEmail,
                 onToggleTheme = { dark ->
@@ -128,14 +127,14 @@ fun FlickAVerseRoot() {
                     prefs.edit().putBoolean("is_dark", dark).apply()
                 },
                 onLogout = {
+                    FirebaseRepo.auth.signOut()
                     prefs.edit()
                         .putBoolean("remember_me", false)
-                        .remove("user_id")
                         .remove("user_role")
                         .remove("user_email")
                         .apply()
-                    userId = 0
                     userRole = "user"
+                    userEmail = ""
                     isLoggedIn = false
                 }
             )
@@ -146,7 +145,6 @@ fun FlickAVerseRoot() {
 @Composable
 fun FlickAVerseHome(
     isDark: Boolean,
-    userId: Int,
     userRole: String,
     userEmail: String,
     onToggleTheme: (Boolean) -> Unit,
@@ -157,8 +155,35 @@ fun FlickAVerseHome(
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val backdrop = rememberLayerBackdrop()
 
-    var series by remember { mutableStateOf<List<SeriesItem>>(emptyList()) }
-    var loading by remember { mutableStateOf(true) }
+    val cacheFile = remember(userEmail) { File(context.filesDir, "series_cache_${userEmail.hashCode()}.json") }
+    var series by remember {
+        mutableStateOf<List<SeriesItem>>(
+            try {
+                if (cacheFile.exists()) {
+                    val arr = JSONArray(cacheFile.readText())
+                    buildList {
+                        for (i in 0 until arr.length()) {
+                            val o = arr.getJSONObject(i)
+                            add(
+                                SeriesItem(
+                                    id = o.getInt("id"),
+                                    userId = 0,
+                                    title = o.optString("title", ""),
+                                    year = if (o.isNull("year")) null else o.optInt("year"),
+                                    seasonsTotal = o.optInt("seasonsTotal", 0),
+                                    seasonsWatched = o.optInt("seasonsWatched", 0),
+                                    status = o.optString("status", "Plan to Watch"),
+                                    description = if (o.isNull("description")) null else o.optString("description"),
+                                    posterPath = if (o.isNull("posterPath")) null else o.optString("posterPath")
+                                )
+                            )
+                        }
+                    }
+                } else emptyList()
+            } catch (_: Exception) { emptyList() }
+        )
+    }
+    var loading by remember { mutableStateOf(series.isEmpty()) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var activeStatus by remember { mutableStateOf("All") }
     var searchQuery by remember { mutableStateOf("") }
@@ -188,24 +213,42 @@ fun FlickAVerseHome(
     fun reloadSeries() {
         scope.launch {
             try {
-                series = SupabaseApi.fetchSeries(userId)
+                val fresh = FirebaseRepo.fetchSeries(userEmail)
+                series = fresh
+                try {
+                    val arr = JSONArray()
+                    fresh.forEach { s ->
+                        arr.put(JSONObject().apply {
+                            put("id", s.id)
+                            put("userId", s.userId)
+                            put("title", s.title)
+                            put("year", s.year ?: JSONObject.NULL)
+                            put("seasonsTotal", s.seasonsTotal)
+                            put("seasonsWatched", s.seasonsWatched)
+                            put("status", s.status)
+                            put("description", s.description ?: JSONObject.NULL)
+                            put("posterPath", s.posterPath ?: JSONObject.NULL)
+                        })
+                    }
+                    cacheFile.writeText(arr.toString())
+                } catch (_: Exception) {}
                 if (userRole == "super_admin") {
-                    pendingApprovals = SupabaseApi.adminListUsers(userId).count { it.status == "pending" }
+                    pendingApprovals = FirebaseRepo.listUsers(userEmail).count { it.status == "pending" }
                 }
             } catch (e: Exception) {
-                errorMsg = e.message ?: "Failed to load"
+                if (series.isEmpty()) errorMsg = e.message ?: "Failed to load"
             } finally {
                 loading = false
             }
         }
     }
 
-    LaunchedEffect(userId) { reloadSeries() }
+    LaunchedEffect(userEmail) { reloadSeries() }
 
     if (showSuperAdmin && userRole == "super_admin") {
         SuperAdminScreen(
             isDark = isDark,
-            adminId = userId,
+            adminEmail = userEmail,
             onPendingCountChanged = { pendingApprovals = it },
             onBack = { showSuperAdmin = false }
         )
@@ -385,7 +428,7 @@ fun FlickAVerseHome(
                 Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
                     AdminStudioScreen(
                         isDark = isDark,
-                        userId = userId,
+                        ownerEmail = userEmail,
                         allSeries = series,
                         initialEdit = editingItem,
                         onSaved = {
