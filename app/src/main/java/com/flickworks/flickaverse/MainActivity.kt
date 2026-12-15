@@ -190,6 +190,7 @@ fun FlickAVerseHome(
     var selectedSeries by remember { mutableStateOf<SeriesItem?>(null) }
     var showAdminStudio by remember { mutableStateOf(false) }
     var showSuperAdmin by remember { mutableStateOf(false) }
+    var inspectingUserEmail by remember { mutableStateOf<String?>(null) }
     var pendingApprovals by remember { mutableIntStateOf(0) }
     var editingItem by remember { mutableStateOf<SeriesItem?>(null) }
     var showSettings by remember { mutableStateOf(false) }
@@ -213,7 +214,8 @@ fun FlickAVerseHome(
     fun reloadSeries() {
         scope.launch {
             try {
-                val fresh = FirebaseRepo.fetchSeries(userEmail)
+                val targetEmail = inspectingUserEmail ?: userEmail
+                val fresh = FirebaseRepo.fetchSeries(targetEmail)
                 series = fresh
                 try {
                     val arr = JSONArray()
@@ -243,13 +245,17 @@ fun FlickAVerseHome(
         }
     }
 
-    LaunchedEffect(userEmail) { reloadSeries() }
+    LaunchedEffect(userEmail, inspectingUserEmail) { reloadSeries() }
 
     if (showSuperAdmin && userRole == "super_admin") {
         SuperAdminScreen(
             isDark = isDark,
             adminEmail = userEmail,
             onPendingCountChanged = { pendingApprovals = it },
+            onInspectUser = { email ->
+                inspectingUserEmail = email
+                showSuperAdmin = false
+            },
             onBack = { showSuperAdmin = false }
         )
         return
@@ -455,8 +461,17 @@ fun FlickAVerseHome(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                            Icon(Icons.Default.Menu, contentDescription = "Menu", tint = textPrimary)
+                        if (inspectingUserEmail != null) {
+                            IconButton(onClick = {
+                                inspectingUserEmail = null
+                                showSuperAdmin = true
+                            }) {
+                                Icon(Icons.Default.Close, contentDescription = "Back to Super Admin", tint = textPrimary)
+                            }
+                        } else {
+                            IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                                Icon(Icons.Default.Menu, contentDescription = "Menu", tint = textPrimary)
+                            }
                         }
                         Image(
                             painter = painterResource(id = R.drawable.flick_logo),
@@ -464,7 +479,13 @@ fun FlickAVerseHome(
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.size(32.dp).clip(RoundedCornerShape(9.dp))
                         )
-                        Text("Flick-a-Verse", fontFamily = SyneFont, color = textPrimary, fontSize = 17.sp)
+                        Text(
+                            text = inspectingUserEmail ?: "Flick-a-Verse",
+                            fontFamily = SyneFont,
+                            color = textPrimary,
+                            fontSize = if (inspectingUserEmail != null) 14.sp else 17.sp,
+                            maxLines = 1
+                        )
                     }
 
                     Surface(
@@ -569,8 +590,9 @@ fun FlickAVerseHome(
             }
             }
 
-            // Bottom Liquid Glass Navbar with Hold & Drag
-            LiquidBottomTabs(
+            // Bottom Liquid Glass Navbar with Hold & Drag (hidden when Super Admin inspects a user)
+            if (inspectingUserEmail == null) {
+                LiquidBottomTabs(
                 selectedTabIndex = { bottomTab },
                 onTabSelected = { idx ->
                     bottomTab = idx
@@ -613,6 +635,7 @@ fun FlickAVerseHome(
                     Icon(Icons.Default.AdminPanelSettings, contentDescription = "Studio", tint = if (bottomTab == 3) CinemaRed else textPrimary, modifier = Modifier.size(20.dp))
                     Text("Studio", fontFamily = ManropeFont, fontSize = 10.sp, color = if (bottomTab == 3) CinemaRed else textMuted)
                 }
+            }
             }
         }
     }

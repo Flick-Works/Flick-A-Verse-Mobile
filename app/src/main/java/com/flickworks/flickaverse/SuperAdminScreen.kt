@@ -30,6 +30,7 @@ fun SuperAdminScreen(
     isDark: Boolean,
     adminEmail: String,
     onPendingCountChanged: (Int) -> Unit,
+    onInspectUser: (String) -> Unit = {},
     onBack: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -236,12 +237,7 @@ fun SuperAdminScreen(
                                         }
                                     }
                                     OutlinedButton(
-                                        onClick = {
-                                            scope.launch {
-                                                inspectingEmail = u.email
-                                                inspectingSeries = FirebaseRepo.fetchSeries(u.email)
-                                            }
-                                        },
+                                        onClick = { onInspectUser(u.email) },
                                         shape = CircleShape,
                                         border = BorderStroke(1.dp, borderColor),
                                         modifier = Modifier.height(38.dp)
