@@ -26,11 +26,50 @@ data class AppUser(
     val seriesCount: Int
 )
 
+data class UserProfile(
+    val email: String = "",
+    val username: String = "",
+    val bio: String = "",
+    val photoUrl: String = "",
+    val friendId: String = ""
+)
+
 object FirebaseRepo {
     val auth: FirebaseAuth by lazy { FirebaseAuth.getInstance() }
     val db: FirebaseFirestore by lazy { FirebaseFirestore.getInstance() }
 
     const val SUPER_ADMIN_EMAIL = "flick@flickaverse.app"
+
+    suspend fun fetchUserProfile(email: String): UserProfile {
+        val norm = email.trim().lowercase()
+        val snap = db.collection("users").document(norm).get().await()
+        val existingFriendId = snap.getString("friend_id")
+        val friendId = if (!existingFriendId.isNullOrBlank()) {
+            existingFriendId
+        } else {
+            val generated = (100000..999999).random().toString()
+            db.collection("users").document(norm).update("friend_id", generated).await()
+            generated
+        }
+        return UserProfile(
+            email = norm,
+            username = snap.getString("username") ?: norm.substringBefore("@"),
+            bio = snap.getString("bio") ?: "",
+            photoUrl = snap.getString("photo_url") ?: "",
+            friendId = friendId
+        )
+    }
+
+    suspend fun updateUserProfile(email: String, username: String, bio: String, photoUrl: String) {
+        val norm = email.trim().lowercase()
+        db.collection("users").document(norm).update(
+            mapOf(
+                "username" to username.trim(),
+                "bio" to bio.trim(),
+                "photo_url" to photoUrl
+            )
+        ).await()
+    }
 
     suspend fun ensureUserDoc(email: String, defaultStatus: String = "pending"): Pair<String, String> {
         val clean = email.trim().lowercase()

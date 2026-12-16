@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
@@ -191,6 +192,34 @@ fun FlickAVerseHome(
     var showAdminStudio by remember { mutableStateOf(false) }
     var showSuperAdmin by remember { mutableStateOf(false) }
     var inspectingUserEmail by remember { mutableStateOf<String?>(null) }
+    var showProfile by remember { mutableStateOf(false) }
+    var showSplash by remember { mutableStateOf(true) }
+
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(900)
+        showSplash = false
+    }
+
+    if (showSplash) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(if (isDark) Color(0xFF0A090C) else Color(0xFFF6F6F9)),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Image(
+                    painter = painterResource(id = R.drawable.flick_logo),
+                    contentDescription = "Flick-a-Verse",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(84.dp).clip(RoundedCornerShape(22.dp))
+                )
+                Text("Flick-a-Verse", fontFamily = SyneFont, color = if (isDark) Color.White else Color(0xFF111115), fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                CircularProgressIndicator(color = CinemaRed, strokeWidth = 2.5.dp, modifier = Modifier.size(26.dp))
+            }
+        }
+        return
+    }
     var pendingApprovals by remember { mutableIntStateOf(0) }
     var editingItem by remember { mutableStateOf<SeriesItem?>(null) }
     var showSettings by remember { mutableStateOf(false) }
@@ -246,6 +275,20 @@ fun FlickAVerseHome(
     }
 
     LaunchedEffect(userEmail, inspectingUserEmail) { reloadSeries() }
+
+    if (showProfile) {
+        ProfileScreen(
+            isDark = isDark,
+            userEmail = userEmail,
+            seriesList = series,
+            onSeriesClick = {
+                selectedSeries = it
+                showProfile = false
+            },
+            onBack = { showProfile = false }
+        )
+        return
+    }
 
     if (showSuperAdmin && userRole == "super_admin") {
         SuperAdminScreen(
@@ -317,7 +360,7 @@ fun FlickAVerseHome(
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.padding(bottom = 16.dp)
+                            modifier = Modifier.padding(bottom = 12.dp)
                         ) {
                             Image(
                                 painter = painterResource(id = R.drawable.flick_logo),
@@ -326,6 +369,29 @@ fun FlickAVerseHome(
                                 modifier = Modifier.size(38.dp).clip(RoundedCornerShape(10.dp))
                             )
                             Text("Flick-a-Verse", fontFamily = SyneFont, color = textPrimary, fontSize = 18.sp)
+                        }
+
+                        Surface(
+                            onClick = {
+                                scope.launch { drawerState.close() }
+                                showProfile = true
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            color = CinemaRed.copy(alpha = 0.12f),
+                            border = BorderStroke(1.dp, CinemaRed.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(Icons.Default.Person, contentDescription = "Profile", tint = CinemaRed, modifier = Modifier.size(20.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("My Profile", fontFamily = SyneFont, color = textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    Text(userEmail, fontFamily = ManropeFont, color = textMuted, fontSize = 11.sp, maxLines = 1)
+                                }
+                            }
                         }
 
                         Text("CATEGORIES", fontFamily = ManropeFont, color = textMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 12.dp, bottom = 4.dp))
