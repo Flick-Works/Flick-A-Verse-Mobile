@@ -193,6 +193,7 @@ fun FlickAVerseHome(
     var showSuperAdmin by remember { mutableStateOf(false) }
     var inspectingUserEmail by remember { mutableStateOf<String?>(null) }
     var showProfile by remember { mutableStateOf(false) }
+    var returnToProfile by remember { mutableStateOf(false) }
     var showSplash by remember { mutableStateOf(true) }
 
     LaunchedEffect(Unit) {
@@ -284,6 +285,7 @@ fun FlickAVerseHome(
             onSeriesClick = {
                 selectedSeries = it
                 showProfile = false
+                returnToProfile = true
             },
             onBack = { showProfile = false }
         )
@@ -314,7 +316,13 @@ fun FlickAVerseHome(
                 bottomTab = 3
                 showAdminStudio = true
             },
-            onBack = { selectedSeries = null }
+            onBack = {
+                selectedSeries = null
+                if (returnToProfile) {
+                    showProfile = true
+                    returnToProfile = false
+                }
+            }
         )
         return
     }

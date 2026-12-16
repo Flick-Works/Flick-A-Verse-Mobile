@@ -168,7 +168,7 @@ fun ProfileScreen(
                     val photoToShow = if (isEditing) editPhoto else profile.photoUrl
                     if (photoToShow.isNotBlank()) {
                         AsyncImage(
-                            model = photoToShow,
+                            model = decodePosterModel(photoToShow),
                             contentDescription = "Profile Photo",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
@@ -262,7 +262,7 @@ fun ProfileScreen(
                     ) {
                         if (!item.posterPath.isNullOrBlank()) {
                             AsyncImage(
-                                model = item.posterPath,
+                                model = decodePosterModel(item.posterPath),
                                 contentDescription = item.title,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()
@@ -285,4 +285,16 @@ private fun ProfileStat(value: String, label: String, textPrimary: Color, textMu
         Text(value, fontFamily = SyneFont, color = textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         Text(label, fontFamily = ManropeFont, color = textMuted, fontSize = 11.sp)
     }
+}
+
+private fun decodePosterModel(path: String): Any {
+    if (path.startsWith("data:image") && path.contains(",")) {
+        return try {
+            val b64 = path.substringAfter(",")
+            Base64.decode(b64, Base64.DEFAULT)
+        } catch (_: Exception) {
+            path
+        }
+    }
+    return path
 }

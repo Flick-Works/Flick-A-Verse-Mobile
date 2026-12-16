@@ -352,8 +352,37 @@ fun AdminStudioScreen(
                         modifier = Modifier.weight(1f).height(44.dp)
                     ) {
                         Icon(Icons.Default.Upload, contentDescription = null, tint = cinemaRed, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Upload from Gallery", fontFamily = ManropeFont, color = cinemaRed, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.width(4.dp))
+                        Text("Upload", fontFamily = ManropeFont, color = cinemaRed, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            val q = title.trim()
+                            if (q.isBlank()) return@OutlinedButton
+                            scope.launch {
+                                try {
+                                    val json = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        val conn = java.net.URL("https://api.tvmaze.com/singlesearch/shows?q=${Uri.encode(q)}").openConnection() as java.net.HttpURLConnection
+                                        conn.connectTimeout = 6000
+                                        conn.readTimeout = 6000
+                                        conn.inputStream.bufferedReader().readText()
+                                    }
+                                    val obj = org.json.JSONObject(json)
+                                    val imgObj = obj.optJSONObject("image")
+                                    val fetchedPoster = imgObj?.optString("original")?.takeIf { it.isNotBlank() }
+                                        ?: imgObj?.optString("medium")?.takeIf { it.isNotBlank() }
+                                    if (fetchedPoster != null) {
+                                        posterUrl = fetchedPoster
+                                    }
+                                } catch (_: Exception) {
+                                }
+                            }
+                        },
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, borderColor),
+                        modifier = Modifier.weight(1f).height(44.dp)
+                    ) {
+                        Text("Fetch TVMaze", fontFamily = ManropeFont, color = textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                     if (posterUrl.isNotBlank()) {
                         AsyncImage(
