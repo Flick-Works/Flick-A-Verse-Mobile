@@ -21,6 +21,11 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -43,6 +48,7 @@ fun ProfileScreen(
     userEmail: String,
     seriesList: List<SeriesItem>,
     isReadOnly: Boolean = false,
+    onSearchFriend: (String) -> Unit = {},
     onSeriesClick: (SeriesItem) -> Unit,
     onBack: () -> Unit
 ) {
@@ -61,6 +67,8 @@ fun ProfileScreen(
     var editBio by remember { mutableStateOf("") }
     var editPhoto by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
+    var showFriendSearch by remember { mutableStateOf(false) }
+    var friendQuery by remember { mutableStateOf("") }
 
     LaunchedEffect(userEmail) {
         try {
@@ -126,30 +134,57 @@ fun ProfileScreen(
                 )
             }
             if (!isReadOnly) {
-                if (isEditing) {
-                    IconButton(
-                        onClick = {
-                            if (saving) return@IconButton
-                            saving = true
-                            scope.launch {
-                                try {
-                                    FirebaseRepo.updateUserProfile(userEmail, editUsername, editBio, editPhoto)
-                                    profile = profile.copy(username = editUsername.trim(), bio = editBio.trim(), photoUrl = editPhoto)
-                                    isEditing = false
-                                } finally {
-                                    saving = false
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { showFriendSearch = !showFriendSearch }) {
+                        Icon(Icons.Default.Search, contentDescription = "Find Friend", tint = cinemaRed)
+                    }
+                    if (isEditing) {
+                        IconButton(
+                            onClick = {
+                                if (saving) return@IconButton
+                                saving = true
+                                scope.launch {
+                                    try {
+                                        FirebaseRepo.updateUserProfile(userEmail, editUsername, editBio, editPhoto)
+                                        profile = profile.copy(username = editUsername.trim(), bio = editBio.trim(), photoUrl = editPhoto)
+                                        isEditing = false
+                                    } finally {
+                                        saving = false
+                                    }
                                 }
                             }
+                        ) {
+                            Icon(Icons.Default.Check, contentDescription = "Save", tint = cinemaRed)
                         }
-                    ) {
-                        Icon(Icons.Default.Check, contentDescription = "Save", tint = cinemaRed)
-                    }
-                } else {
-                    IconButton(onClick = { isEditing = true }) {
-                        Icon(Icons.Default.Edit, contentDescription = "Edit Profile", tint = textPrimary)
+                    } else {
+                        IconButton(onClick = { isEditing = true }) {
+                            Icon(Icons.Default.Edit, contentDescription = "Edit Profile", tint = textPrimary)
+                        }
                     }
                 }
             }
+        }
+
+        if (showFriendSearch && !isReadOnly) {
+            OutlinedTextField(
+                value = friendQuery,
+                onValueChange = { friendQuery = it.filter { ch -> ch.isDigit() }.take(6) },
+                placeholder = { Text("Enter 6-digit Friend ID & press Enter", fontSize = 13.sp) },
+                singleLine = true,
+                shape = CircleShape,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(
+                    onSearch = {
+                        if (friendQuery.length == 6) {
+                            showFriendSearch = false
+                            onSearchFriend(friendQuery)
+                        }
+                    }
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 6.dp)
+            )
         }
 
         // Profile Header (Instagram-style)
@@ -231,7 +266,7 @@ fun ProfileScreen(
                 if (profile.bio.isNotBlank()) {
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(profile.bio, fontFamily = ManropeFont, color = textMuted, fontSize = 13.sp)
-                } else {
+                } else if (!isReadOnly) {
                     Spacer(modifier = Modifier.height(6.dp))
                     Text("Tap edit to add your bio...", fontFamily = ManropeFont, color = textMuted.copy(alpha = 0.6f), fontSize = 12.sp)
                 }

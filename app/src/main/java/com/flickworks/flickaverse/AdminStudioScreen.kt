@@ -16,6 +16,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Upload
@@ -201,7 +203,48 @@ fun AdminStudioScreen(
             }
         }
 
-        // Quick Find & Edit search
+        var isEditMode by remember(initialEdit) { mutableStateOf(initialEdit != null) }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Button(
+                onClick = {
+                    isEditMode = false
+                    loadItem(null)
+                    suppressSuggest = false
+                },
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (!isEditMode) cinemaRed else cardBg,
+                    contentColor = if (!isEditMode) Color.White else textPrimary
+                ),
+                border = if (!isEditMode) null else BorderStroke(1.dp, borderColor),
+                modifier = Modifier.weight(1f).height(42.dp)
+            ) {
+                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Add New", fontFamily = ManropeFont, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Button(
+                onClick = { isEditMode = true },
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (isEditMode) cinemaRed else cardBg,
+                    contentColor = if (isEditMode) Color.White else textPrimary
+                ),
+                border = if (isEditMode) null else BorderStroke(1.dp, borderColor),
+                modifier = Modifier.weight(1f).height(42.dp)
+            ) {
+                Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Edit Existing", fontFamily = ManropeFont, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+
+        // Quick Find & Edit search (only in Edit Existing mode)
+        if (isEditMode) {
         Surface(shape = RoundedCornerShape(18.dp), color = cardBg, border = BorderStroke(1.dp, borderColor)) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
@@ -228,6 +271,7 @@ fun AdminStudioScreen(
                     }
                 }
             }
+        }
         }
 
         // Main Form Card

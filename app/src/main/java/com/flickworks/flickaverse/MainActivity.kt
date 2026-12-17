@@ -353,6 +353,15 @@ fun FlickAVerseHome(
             isDark = isDark,
             userEmail = userEmail,
             seriesList = series,
+            onSearchFriend = { fid ->
+                scope.launch {
+                    val found = FirebaseRepo.findUserByFriendId(fid)
+                    if (found != null) {
+                        friendSeriesList = FirebaseRepo.fetchSeries(found.email)
+                        friendProfileEmail = found.email
+                    }
+                }
+            },
             onSeriesClick = {
                 selectedSeries = it
                 showProfile = false
@@ -439,7 +448,7 @@ fun FlickAVerseHome(
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.padding(bottom = 12.dp)
+                            modifier = Modifier.padding(bottom = 16.dp)
                         ) {
                             Image(
                                 painter = painterResource(id = R.drawable.flick_logo),
@@ -448,91 +457,6 @@ fun FlickAVerseHome(
                                 modifier = Modifier.size(38.dp).clip(RoundedCornerShape(10.dp))
                             )
                             Text("Flick-a-Verse", fontFamily = SyneFont, color = textPrimary, fontSize = 18.sp)
-                        }
-
-                        Surface(
-                            onClick = {
-                                scope.launch { drawerState.close() }
-                                showProfile = true
-                            },
-                            shape = RoundedCornerShape(16.dp),
-                            color = Color.Transparent,
-                            border = BorderStroke(1.dp, CinemaRed.copy(alpha = 0.4f)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 12.dp)
-                                .background(
-                                    androidx.compose.ui.graphics.Brush.horizontalGradient(
-                                        listOf(CinemaRed.copy(alpha = 0.20f), Color.Transparent)
-                                    ),
-                                    RoundedCornerShape(16.dp)
-                                )
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(CircleShape)
-                                        .background(CinemaRed.copy(alpha = 0.22f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(Icons.Default.Person, contentDescription = "Profile", tint = CinemaRed, modifier = Modifier.size(20.dp))
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("My Profile", fontFamily = SyneFont, color = textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                    Text(userEmail, fontFamily = ManropeFont, color = textMuted, fontSize = 11.sp, maxLines = 1)
-                                }
-                            }
-                        }
-
-                        // Find Friend by 6-digit ID
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
-                        ) {
-                            OutlinedTextField(
-                                value = drawerFriendId,
-                                onValueChange = {
-                                    drawerFriendId = it.filter { ch -> ch.isDigit() }.take(6)
-                                    drawerFriendError = ""
-                                },
-                                placeholder = { Text("6-digit Friend ID", fontSize = 12.sp) },
-                                singleLine = true,
-                                shape = CircleShape,
-                                modifier = Modifier.weight(1f).height(48.dp)
-                            )
-                            IconButton(
-                                onClick = {
-                                    if (drawerFriendId.length != 6) {
-                                        drawerFriendError = "Enter 6 digits"
-                                        return@IconButton
-                                    }
-                                    scope.launch {
-                                        val found = FirebaseRepo.findUserByFriendId(drawerFriendId)
-                                        if (found == null) {
-                                            drawerFriendError = "ID not found"
-                                        } else {
-                                            friendSeriesList = FirebaseRepo.fetchSeries(found.email)
-                                            friendProfileEmail = found.email
-                                            drawerState.close()
-                                        }
-                                    }
-                                },
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(CircleShape)
-                                    .background(CinemaRed)
-                            ) {
-                                Icon(Icons.Default.Search, contentDescription = "Find Friend", tint = Color.White, modifier = Modifier.size(18.dp))
-                            }
-                        }
-                        if (drawerFriendError.isNotEmpty()) {
-                            Text(drawerFriendError, color = Color(0xFFEF4444), fontSize = 11.sp, modifier = Modifier.padding(start = 8.dp, bottom = 6.dp))
                         }
 
                         Text("CATEGORIES", fontFamily = ManropeFont, color = textMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 12.dp, bottom = 4.dp))
@@ -811,6 +735,10 @@ fun FlickAVerseHome(
                             editingItem = null
                             showAdminStudio = true
                         }
+                        4 -> {
+                            showAdminStudio = false
+                            showProfile = true
+                        }
                     }
                 },
                 backdrop = backdrop,
@@ -841,6 +769,14 @@ fun FlickAVerseHome(
                 }) {
                     Icon(Icons.Default.AdminPanelSettings, contentDescription = "Studio", tint = if (bottomTab == 3) CinemaRed else textPrimary, modifier = Modifier.size(20.dp))
                     Text("Studio", fontFamily = ManropeFont, fontSize = 10.sp, color = if (bottomTab == 3) CinemaRed else textMuted)
+                }
+                LiquidBottomTab(onClick = {
+                    bottomTab = 4
+                    showAdminStudio = false
+                    showProfile = true
+                }) {
+                    Icon(Icons.Default.Person, contentDescription = "Profile", tint = if (bottomTab == 4) CinemaRed else textPrimary, modifier = Modifier.size(20.dp))
+                    Text("Profile", fontFamily = ManropeFont, fontSize = 10.sp, color = if (bottomTab == 4) CinemaRed else textMuted)
                 }
             }
             }
@@ -1078,10 +1014,6 @@ private fun SettingsDialog(
                 }
             }
         },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Done", fontFamily = ManropeFont, color = textPrimary)
-            }
-        }
+        confirmButton = {}
     )
 }
