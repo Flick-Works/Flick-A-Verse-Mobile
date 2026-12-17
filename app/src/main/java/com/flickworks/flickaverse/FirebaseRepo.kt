@@ -23,7 +23,8 @@ data class AppUser(
     val email: String,
     val role: String,
     val status: String,
-    val seriesCount: Int
+    val seriesCount: Int,
+    val friendId: String = ""
 )
 
 data class UserProfile(
@@ -57,6 +58,21 @@ object FirebaseRepo {
             bio = snap.getString("bio") ?: "",
             photoUrl = snap.getString("photo_url") ?: "",
             friendId = friendId
+        )
+    }
+
+    suspend fun findUserByFriendId(friendId: String): UserProfile? {
+        val clean = friendId.trim()
+        if (!clean.matches(Regex("^\\d{6}$"))) return null
+        val snap = db.collection("users").whereEqualTo("friend_id", clean).limit(1).get().await()
+        val doc = snap.documents.firstOrNull() ?: return null
+        val email = doc.getString("email") ?: doc.id
+        return UserProfile(
+            email = email,
+            username = doc.getString("username") ?: email.substringBefore("@"),
+            bio = doc.getString("bio") ?: "",
+            photoUrl = doc.getString("photo_url") ?: "",
+            friendId = clean
         )
     }
 
@@ -149,16 +165,28 @@ object FirebaseRepo {
     suspend fun listUsers(adminEmail: String): List<AppUser> {
         val cleanAdmin = adminEmail.trim().lowercase()
         val snap = db.collection("users").get().await()
+        val seriesSnap = db.collection("series").get().await()
+        val countsByOwner = mutableMapOf<String, Int>()
+        for (sd in seriesSnap.documents) {
+            val owner = sd.getString("owner_email")?.trim()?.lowercase() ?: continue
+            countsByOwner[owner] = (countsByOwner[owner] ?: 0) + 1
+        }
         return snap.documents.mapNotNull { d ->
-            val email = d.getString("email") ?: d.id
+            val email = (d.getString("email") ?: d.id).trim().lowercase()
             if (email.equals(cleanAdmin, ignoreCase = true)) return@mapNotNull null
+            var fid = d.getString("friend_id") ?: ""
+            if (fid.isBlank()) {
+                fid = (100000..999999).random().toString()
+                d.reference.update("friend_id", fid)
+            }
             AppUser(
                 id = email.hashCode(),
                 username = email,
                 email = email,
                 role = d.getString("role") ?: "user",
                 status = d.getString("status") ?: "pending",
-                seriesCount = 0
+                seriesCount = countsByOwner[email] ?: 0,
+                friendId = fid
             )
         }.sortedBy { if (it.status == "pending") 0 else 1 }
     }

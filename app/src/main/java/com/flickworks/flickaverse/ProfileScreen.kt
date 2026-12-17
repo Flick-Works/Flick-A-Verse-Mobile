@@ -42,6 +42,7 @@ fun ProfileScreen(
     isDark: Boolean,
     userEmail: String,
     seriesList: List<SeriesItem>,
+    isReadOnly: Boolean = false,
     onSeriesClick: (SeriesItem) -> Unit,
     onBack: () -> Unit
 ) {
@@ -124,27 +125,29 @@ fun ProfileScreen(
                     fontWeight = FontWeight.Bold
                 )
             }
-            if (isEditing) {
-                IconButton(
-                    onClick = {
-                        if (saving) return@IconButton
-                        saving = true
-                        scope.launch {
-                            try {
-                                FirebaseRepo.updateUserProfile(userEmail, editUsername, editBio, editPhoto)
-                                profile = profile.copy(username = editUsername.trim(), bio = editBio.trim(), photoUrl = editPhoto)
-                                isEditing = false
-                            } finally {
-                                saving = false
+            if (!isReadOnly) {
+                if (isEditing) {
+                    IconButton(
+                        onClick = {
+                            if (saving) return@IconButton
+                            saving = true
+                            scope.launch {
+                                try {
+                                    FirebaseRepo.updateUserProfile(userEmail, editUsername, editBio, editPhoto)
+                                    profile = profile.copy(username = editUsername.trim(), bio = editBio.trim(), photoUrl = editPhoto)
+                                    isEditing = false
+                                } finally {
+                                    saving = false
+                                }
                             }
                         }
+                    ) {
+                        Icon(Icons.Default.Check, contentDescription = "Save", tint = cinemaRed)
                     }
-                ) {
-                    Icon(Icons.Default.Check, contentDescription = "Save", tint = cinemaRed)
-                }
-            } else {
-                IconButton(onClick = { isEditing = true }) {
-                    Icon(Icons.Default.Edit, contentDescription = "Edit Profile", tint = textPrimary)
+                } else {
+                    IconButton(onClick = { isEditing = true }) {
+                        Icon(Icons.Default.Edit, contentDescription = "Edit Profile", tint = textPrimary)
+                    }
                 }
             }
         }
@@ -162,7 +165,7 @@ fun ProfileScreen(
                         .clip(CircleShape)
                         .background(cardColor)
                         .border(2.dp, cinemaRed, CircleShape)
-                        .clickable { imagePicker.launch("image/*") },
+                        .clickable(enabled = !isReadOnly) { imagePicker.launch("image/*") },
                     contentAlignment = Alignment.Center
                 ) {
                     val photoToShow = if (isEditing) editPhoto else profile.photoUrl

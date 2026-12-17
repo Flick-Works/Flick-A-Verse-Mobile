@@ -172,7 +172,12 @@ fun SuperAdminScreen(
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(u.email.ifBlank { u.username }, fontFamily = SyneFont, color = textPrimary, fontSize = 15.sp)
-                                    Text("${u.role.uppercase()}  •  ${u.seriesCount} series", fontFamily = ManropeFont, color = textMuted, fontSize = 11.sp)
+                                    Text(
+                                        "${u.role.uppercase()}  •  ${u.seriesCount} series" + if (u.friendId.isNotBlank()) "  •  ID: #${u.friendId}" else "",
+                                        fontFamily = ManropeFont,
+                                        color = textMuted,
+                                        fontSize = 11.sp
+                                    )
                                 }
                                 Surface(shape = CircleShape, color = statusColor.copy(alpha = 0.16f), border = BorderStroke(1.dp, statusColor)) {
                                     Text(u.status.uppercase(), fontFamily = ManropeFont, color = statusColor, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))

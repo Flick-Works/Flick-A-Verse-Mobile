@@ -49,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -194,29 +195,84 @@ fun FlickAVerseHome(
     var inspectingUserEmail by remember { mutableStateOf<String?>(null) }
     var showProfile by remember { mutableStateOf(false) }
     var returnToProfile by remember { mutableStateOf(false) }
+    var friendProfileEmail by remember { mutableStateOf<String?>(null) }
+    var friendSeriesList by remember { mutableStateOf<List<SeriesItem>>(emptyList()) }
+    var drawerFriendId by remember { mutableStateOf("") }
+    var drawerFriendError by remember { mutableStateOf("") }
     var showSplash by remember { mutableStateOf(true) }
 
     LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(900)
+        kotlinx.coroutines.delay(1300)
         showSplash = false
     }
 
     if (showSplash) {
+        val logoScale = remember { androidx.compose.animation.core.Animatable(0.55f) }
+        val logoAlpha = remember { androidx.compose.animation.core.Animatable(0f) }
+        LaunchedEffect(Unit) {
+            scope.launch {
+                logoScale.animateTo(
+                    1f,
+                    animationSpec = androidx.compose.animation.core.spring(
+                        dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
+                        stiffness = androidx.compose.animation.core.Spring.StiffnessLow
+                    )
+                )
+            }
+            logoAlpha.animateTo(1f, animationSpec = androidx.compose.animation.core.tween(600))
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(if (isDark) Color(0xFF0A090C) else Color(0xFFF6F6F9)),
+                .background(
+                    androidx.compose.ui.graphics.Brush.radialGradient(
+                        colors = listOf(
+                            CinemaRed.copy(alpha = 0.22f),
+                            if (isDark) Color(0xFF0A090C) else Color(0xFFF6F6F9)
+                        )
+                    )
+                ),
             contentAlignment = Alignment.Center
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .graphicsLayer {
+                        scaleX = logoScale.value
+                        scaleY = logoScale.value
+                        alpha = logoAlpha.value
+                    }
+            ) {
                 Image(
                     painter = painterResource(id = R.drawable.flick_logo),
                     contentDescription = "Flick-a-Verse",
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(84.dp).clip(RoundedCornerShape(22.dp))
+                    modifier = Modifier
+                        .size(92.dp)
+                        .clip(RoundedCornerShape(24.dp))
                 )
-                Text("Flick-a-Verse", fontFamily = SyneFont, color = if (isDark) Color.White else Color(0xFF111115), fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                CircularProgressIndicator(color = CinemaRed, strokeWidth = 2.5.dp, modifier = Modifier.size(26.dp))
+                Text(
+                    "Flick-a-Verse",
+                    fontFamily = SyneFont,
+                    color = if (isDark) Color.White else Color(0xFF111115),
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "YOUR STREAM UNIVERSE",
+                    fontFamily = ManropeFont,
+                    color = CinemaRed,
+                    fontSize = 11.sp,
+                    letterSpacing = 2.5.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(8.dp))
+                LinearProgressIndicator(
+                    color = CinemaRed,
+                    trackColor = CinemaRed.copy(alpha = 0.18f),
+                    modifier = Modifier.width(120.dp).height(3.dp).clip(CircleShape)
+                )
             }
         }
         return
@@ -276,6 +332,21 @@ fun FlickAVerseHome(
     }
 
     LaunchedEffect(userEmail, inspectingUserEmail) { reloadSeries() }
+
+    if (friendProfileEmail != null) {
+        ProfileScreen(
+            isDark = isDark,
+            userEmail = friendProfileEmail!!,
+            seriesList = friendSeriesList,
+            isReadOnly = true,
+            onSeriesClick = {
+                selectedSeries = it
+                returnToProfile = true
+            },
+            onBack = { friendProfileEmail = null }
+        )
+        return
+    }
 
     if (showProfile) {
         ProfileScreen(
@@ -384,22 +455,84 @@ fun FlickAVerseHome(
                                 scope.launch { drawerState.close() }
                                 showProfile = true
                             },
-                            shape = RoundedCornerShape(12.dp),
-                            color = CinemaRed.copy(alpha = 0.12f),
-                            border = BorderStroke(1.dp, CinemaRed.copy(alpha = 0.35f)),
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+                            shape = RoundedCornerShape(16.dp),
+                            color = Color.Transparent,
+                            border = BorderStroke(1.dp, CinemaRed.copy(alpha = 0.4f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 12.dp)
+                                .background(
+                                    androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                        listOf(CinemaRed.copy(alpha = 0.20f), Color.Transparent)
+                                    ),
+                                    RoundedCornerShape(16.dp)
+                                )
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Icon(Icons.Default.Person, contentDescription = "Profile", tint = CinemaRed, modifier = Modifier.size(20.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background(CinemaRed.copy(alpha = 0.22f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Default.Person, contentDescription = "Profile", tint = CinemaRed, modifier = Modifier.size(20.dp))
+                                }
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("My Profile", fontFamily = SyneFont, color = textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    Text("My Profile", fontFamily = SyneFont, color = textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                                     Text(userEmail, fontFamily = ManropeFont, color = textMuted, fontSize = 11.sp, maxLines = 1)
                                 }
                             }
+                        }
+
+                        // Find Friend by 6-digit ID
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = drawerFriendId,
+                                onValueChange = {
+                                    drawerFriendId = it.filter { ch -> ch.isDigit() }.take(6)
+                                    drawerFriendError = ""
+                                },
+                                placeholder = { Text("6-digit Friend ID", fontSize = 12.sp) },
+                                singleLine = true,
+                                shape = CircleShape,
+                                modifier = Modifier.weight(1f).height(48.dp)
+                            )
+                            IconButton(
+                                onClick = {
+                                    if (drawerFriendId.length != 6) {
+                                        drawerFriendError = "Enter 6 digits"
+                                        return@IconButton
+                                    }
+                                    scope.launch {
+                                        val found = FirebaseRepo.findUserByFriendId(drawerFriendId)
+                                        if (found == null) {
+                                            drawerFriendError = "ID not found"
+                                        } else {
+                                            friendSeriesList = FirebaseRepo.fetchSeries(found.email)
+                                            friendProfileEmail = found.email
+                                            drawerState.close()
+                                        }
+                                    }
+                                },
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .background(CinemaRed)
+                            ) {
+                                Icon(Icons.Default.Search, contentDescription = "Find Friend", tint = Color.White, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                        if (drawerFriendError.isNotEmpty()) {
+                            Text(drawerFriendError, color = Color(0xFFEF4444), fontSize = 11.sp, modifier = Modifier.padding(start = 8.dp, bottom = 6.dp))
                         }
 
                         Text("CATEGORIES", fontFamily = ManropeFont, color = textMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 12.dp, bottom = 4.dp))
