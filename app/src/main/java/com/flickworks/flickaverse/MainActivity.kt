@@ -742,7 +742,7 @@ fun FlickAVerseHome(
                     }
                 },
                 backdrop = backdrop,
-                tabsCount = 4,
+                tabsCount = 5,
                 isDark = isDark,
                 accentColor = CinemaRed,
                 modifier = Modifier
