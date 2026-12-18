@@ -61,6 +61,7 @@ import coil.compose.AsyncImage
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 
 private val CinemaRed = Color(0xFFE50914)
 
@@ -209,6 +210,16 @@ fun FlickAVerseHome(
     if (showSplash) {
         val logoScale = remember { androidx.compose.animation.core.Animatable(0.55f) }
         val logoAlpha = remember { androidx.compose.animation.core.Animatable(0f) }
+        val infiniteTransition = androidx.compose.animation.core.rememberInfiniteTransition(label = "splash")
+        val pulse by infiniteTransition.animateFloat(
+            initialValue = 0.92f,
+            targetValue = 1.08f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                animation = androidx.compose.animation.core.tween(900),
+                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+            ),
+            label = "pulse"
+        )
         LaunchedEffect(Unit) {
             scope.launch {
                 logoScale.animateTo(
@@ -227,7 +238,7 @@ fun FlickAVerseHome(
                 .background(
                     androidx.compose.ui.graphics.Brush.radialGradient(
                         colors = listOf(
-                            CinemaRed.copy(alpha = 0.22f),
+                            CinemaRed.copy(alpha = 0.28f),
                             if (isDark) Color(0xFF0A090C) else Color(0xFFF6F6F9)
                         )
                     )
@@ -244,34 +255,39 @@ fun FlickAVerseHome(
                         alpha = logoAlpha.value
                     }
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.flick_logo),
-                    contentDescription = "Flick-a-Verse",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(92.dp)
-                        .clip(RoundedCornerShape(24.dp))
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier
+                            .size(132.dp)
+                            .graphicsLayer {
+                                scaleX = pulse
+                                scaleY = pulse
+                            }
+                            .clip(RoundedCornerShape(32.dp))
+                            .background(CinemaRed.copy(alpha = 0.16f))
+                    )
+                    Image(
+                        painter = painterResource(id = R.drawable.flick_logo),
+                        contentDescription = "Flick-A-Verse",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(112.dp)
+                            .clip(RoundedCornerShape(28.dp))
+                    )
+                }
                 Text(
-                    "Flick-a-Verse",
-                    fontFamily = SyneFont,
-                    color = if (isDark) Color.White else Color(0xFF111115),
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    "YOUR STREAM UNIVERSE",
+                    "Track  •  Explore  •  Enjoy",
                     fontFamily = ManropeFont,
                     color = CinemaRed,
-                    fontSize = 11.sp,
-                    letterSpacing = 2.5.sp,
+                    fontSize = 12.sp,
+                    letterSpacing = 1.8.sp,
                     fontWeight = FontWeight.SemiBold
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
                 LinearProgressIndicator(
                     color = CinemaRed,
                     trackColor = CinemaRed.copy(alpha = 0.18f),
-                    modifier = Modifier.width(120.dp).height(3.dp).clip(CircleShape)
+                    modifier = Modifier.width(130.dp).height(3.dp).clip(CircleShape)
                 )
             }
         }
@@ -796,7 +812,13 @@ fun FlickAVerseHome(
     }
 
     if (showExitConfirm) {
-        AlertDialog(
+        val isPasswordUser = remember {
+        FirebaseRepo.auth.currentUser?.providerData?.any { it.providerId == "password" } == true
+    }
+    var resetMsg by remember { mutableStateOf("") }
+    val dialogScope = rememberCoroutineScope()
+
+    AlertDialog(
             onDismissRequest = { showExitConfirm = false },
             containerColor = if (isDark) Color(0xFF141216) else Color.White,
             title = { Text("Exit Flick-a-Verse?", fontFamily = SyneFont, color = textPrimary) },
@@ -898,6 +920,12 @@ private fun SeriesDetailDialog(
     val textPrimary = if (isDark) Color.White else Color(0xFF111115)
     val textBody = if (isDark) Color(0xFFD4D4D8) else Color(0xFF3F3F46)
 
+    val isPasswordUser = remember {
+        FirebaseRepo.auth.currentUser?.providerData?.any { it.providerId == "password" } == true
+    }
+    var resetMsg by remember { mutableStateOf("") }
+    val dialogScope = rememberCoroutineScope()
+
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = bg,
@@ -958,7 +986,13 @@ private fun SettingsDialog(
     var confirmLogout by remember { mutableStateOf(false) }
 
     if (confirmLogout) {
-        AlertDialog(
+        val isPasswordUser = remember {
+        FirebaseRepo.auth.currentUser?.providerData?.any { it.providerId == "password" } == true
+    }
+    var resetMsg by remember { mutableStateOf("") }
+    val dialogScope = rememberCoroutineScope()
+
+    AlertDialog(
             onDismissRequest = { confirmLogout = false },
             containerColor = bg,
             title = { Text("Logout?", fontFamily = SyneFont, color = textPrimary) },
@@ -982,6 +1016,12 @@ private fun SettingsDialog(
         )
     }
 
+    val isPasswordUser = remember {
+        FirebaseRepo.auth.currentUser?.providerData?.any { it.providerId == "password" } == true
+    }
+    var resetMsg by remember { mutableStateOf("") }
+    val dialogScope = rememberCoroutineScope()
+
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = bg,
@@ -1002,6 +1042,30 @@ private fun SettingsDialog(
                         onCheckedChange = onToggleTheme,
                         colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = CinemaRed)
                     )
+                }
+
+                if (isPasswordUser) {
+                    if (resetMsg.isNotEmpty()) {
+                        Text(resetMsg, fontFamily = ManropeFont, color = Color(0xFF46D369), fontSize = 12.sp)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            val email = FirebaseRepo.auth.currentUser?.email ?: return@OutlinedButton
+                            dialogScope.launch {
+                                try {
+                                    FirebaseRepo.auth.sendPasswordResetEmail(email).await()
+                                    resetMsg = "Reset link sent to $email"
+                                } catch (e: Exception) {
+                                    resetMsg = e.localizedMessage ?: "Failed to send reset link"
+                                }
+                            }
+                        },
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, CinemaRed),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Reset Password", fontFamily = ManropeFont, color = CinemaRed, fontWeight = FontWeight.SemiBold)
+                    }
                 }
 
                 Button(
