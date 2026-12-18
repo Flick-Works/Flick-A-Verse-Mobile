@@ -383,7 +383,14 @@ fun FlickAVerseHome(
                 showProfile = false
                 returnToProfile = true
             },
-            onBack = { showProfile = false }
+            onBack = {
+                showProfile = false
+                bottomTab = when (activeStatus) {
+                    "Watching" -> 1
+                    "Completed" -> 2
+                    else -> 0
+                }
+            }
         )
         return
     }
