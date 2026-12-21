@@ -1,5 +1,10 @@
 package com.flickworks.flickaverse
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -164,11 +169,16 @@ fun SuperAdminScreen(
             )
         }
 
-        if (loading) {
+        AnimatedContent(
+            targetState = Triple(loading, filtered.isEmpty(), filterTab),
+            transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
+            label = "usersState"
+        ) { (isLoading, isEmpty, _) ->
+        if (isLoading) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = colors.accent, strokeWidth = 2.dp, modifier = Modifier.size(28.dp))
             }
-        } else if (filtered.isEmpty()) {
+        } else if (isEmpty) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text("No users in this view", fontFamily = ManropeFont, color = colors.textTertiary, fontSize = 13.sp)
             }
@@ -182,6 +192,7 @@ fun SuperAdminScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .animateItem()
                             .clickable { onInspectUser(u.email) }
                             .padding(horizontal = 18.dp, vertical = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -296,6 +307,7 @@ fun SuperAdminScreen(
                     }
                 }
             }
+        }
         }
     }
 }

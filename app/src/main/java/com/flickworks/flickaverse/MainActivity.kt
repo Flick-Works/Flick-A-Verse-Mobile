@@ -11,11 +11,20 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.graphics.SolidColor
@@ -223,21 +232,31 @@ fun FlickAVerseHome(
     val colors = appColors(isDark)
 
     LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(950)
+        kotlinx.coroutines.delay(1150)
         showSplash = false
     }
 
     if (showSplash) {
-        val logoScale = remember { androidx.compose.animation.core.Animatable(0.88f) }
-        val logoAlpha = remember { androidx.compose.animation.core.Animatable(0f) }
+        val logoScale = remember { Animatable(0.82f) }
+        val logoAlpha = remember { Animatable(0f) }
+        val titleOffsetY = remember { Animatable(18f) }
+        val titleAlpha = remember { Animatable(0f) }
+        val lineProgress = remember { Animatable(0f) }
         LaunchedEffect(Unit) {
             scope.launch {
-                logoScale.animateTo(
-                    1f,
-                    animationSpec = androidx.compose.animation.core.tween(520)
-                )
+                logoScale.animateTo(1f, animationSpec = tween(560, easing = FastOutSlowInEasing))
             }
-            logoAlpha.animateTo(1f, animationSpec = androidx.compose.animation.core.tween(420))
+            scope.launch {
+                logoAlpha.animateTo(1f, animationSpec = tween(420, easing = FastOutSlowInEasing))
+            }
+            kotlinx.coroutines.delay(180)
+            scope.launch {
+                titleOffsetY.animateTo(0f, animationSpec = tween(420, easing = FastOutSlowInEasing))
+            }
+            scope.launch {
+                titleAlpha.animateTo(1f, animationSpec = tween(380, easing = FastOutSlowInEasing))
+            }
+            lineProgress.animateTo(1f, animationSpec = tween(520, easing = FastOutSlowInEasing))
         }
         Box(
             modifier = Modifier
@@ -247,28 +266,52 @@ fun FlickAVerseHome(
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-                modifier = Modifier.graphicsLayer {
-                    scaleX = logoScale.value
-                    scaleY = logoScale.value
-                    alpha = logoAlpha.value
-                }
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.flick_logo),
                     contentDescription = "Flick-A-Verse",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .size(92.dp)
-                        .clip(RoundedCornerShape(22.dp))
+                        .size(96.dp)
+                        .graphicsLayer {
+                            scaleX = logoScale.value
+                            scaleY = logoScale.value
+                            alpha = logoAlpha.value
+                        }
+                        .clip(RoundedCornerShape(24.dp))
                 )
-                Text(
-                    "Flick-A-Verse",
-                    fontFamily = ManropeFont,
-                    color = colors.textPrimary,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.graphicsLayer {
+                        translationY = titleOffsetY.value
+                        alpha = titleAlpha.value
+                    }
+                ) {
+                    Text(
+                        "Flick-A-Verse",
+                        fontFamily = ManropeFont,
+                        color = colors.textPrimary,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.2.sp
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(44.dp)
+                            .height(2.5.dp)
+                            .clip(CircleShape)
+                            .background(colors.hairline)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(lineProgress.value)
+                                .background(colors.accent)
+                        )
+                    }
+                }
             }
         }
         return
@@ -573,28 +616,32 @@ fun FlickAVerseHome(
                 .background(colors.bg)
                 .windowInsetsPadding(WindowInsets.systemBars)
         ) {
-            if (showAdminStudio) {
-                Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
-                    AdminStudioScreen(
-                        isDark = isDark,
-                        ownerEmail = userEmail,
-                        allSeries = series,
-                        initialEdit = editingItem,
-                        onSaved = {
-                            editingItem = null
-                            showAdminStudio = false
-                            bottomTab = 0
-                            reloadSeries()
-                        },
-                        onBack = {
-                            editingItem = null
-                            showAdminStudio = false
-                            bottomTab = 0
-                        }
-                    )
-                }
+            AnimatedContent(
+                targetState = showAdminStudio,
+                transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
+                label = "mainContentSwitch",
+                modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)
+            ) { inStudio ->
+            if (inStudio) {
+                AdminStudioScreen(
+                    isDark = isDark,
+                    ownerEmail = userEmail,
+                    allSeries = series,
+                    initialEdit = editingItem,
+                    onSaved = {
+                        editingItem = null
+                        showAdminStudio = false
+                        bottomTab = 0
+                        reloadSeries()
+                    },
+                    onBack = {
+                        editingItem = null
+                        showAdminStudio = false
+                        bottomTab = 0
+                    }
+                )
             } else {
-            Column(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
+            Column(modifier = Modifier.fillMaxSize()) {
                 // Flat editorial topbar
                 Row(
                     modifier = Modifier
@@ -742,11 +789,13 @@ fun FlickAVerseHome(
                             SeriesCard(
                                 item = item,
                                 colors = colors,
+                                modifier = Modifier.animateItem(),
                                 onClick = { selectedSeries = item }
                             )
                         }
                     }
                 }
+            }
             }
             }
 
@@ -853,14 +902,34 @@ fun FlickAVerseHome(
  * Borderless, editorial poster card (Letterboxd / Serializd style).
  */
 @Composable
-private fun SeriesCard(item: SeriesItem, colors: AppColors, onClick: () -> Unit) {
+private fun SeriesCard(
+    item: SeriesItem,
+    colors: AppColors,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
     val pct = if (item.seasonsTotal > 0) ((item.seasonsWatched * 100f) / item.seasonsTotal).toInt().coerceIn(0, 100) else 0
     val sColor = statusColor(item.status, colors)
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.965f else 1f,
+        animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
+        label = "cardPress"
+    )
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            ),
         verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         Box(

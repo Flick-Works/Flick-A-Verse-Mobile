@@ -6,6 +6,14 @@ import android.net.Uri
 import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -194,72 +202,78 @@ fun ProfileScreen(
         }
 
         // Inline 6-digit friend ID lookup
-        if (showFriendSearch && !isReadOnly) {
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = colors.surfaceAlt,
-                border = BorderStroke(0.5.dp, colors.hairline),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
-            ) {
-                Row(
+        AnimatedVisibility(
+            visible = showFriendSearch && !isReadOnly,
+            enter = expandVertically(tween(220)) + fadeIn(tween(180)),
+            exit = shrinkVertically(tween(180)) + fadeOut(tween(140))
+        ) {
+            Column {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = colors.surfaceAlt,
+                    border = BorderStroke(0.5.dp, colors.hairline),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
                 ) {
-                    Icon(Icons.Default.Search, contentDescription = null, tint = colors.textTertiary, modifier = Modifier.size(18.dp))
-                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                        if (friendQuery.isEmpty()) {
-                            Text(
-                                "Enter 6-digit ID to view profile",
-                                fontFamily = ManropeFont,
-                                color = colors.textTertiary,
-                                fontSize = 13.sp
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Default.Search, contentDescription = null, tint = colors.textTertiary, modifier = Modifier.size(18.dp))
+                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                            if (friendQuery.isEmpty()) {
+                                Text(
+                                    "Enter 6-digit ID to view profile",
+                                    fontFamily = ManropeFont,
+                                    color = colors.textTertiary,
+                                    fontSize = 13.sp
+                                )
+                            }
+                            BasicTextField(
+                                value = friendQuery,
+                                onValueChange = { friendQuery = it.filter { ch -> ch.isDigit() }.take(6) },
+                                singleLine = true,
+                                textStyle = LocalTextStyle.current.copy(
+                                    fontFamily = ManropeFont,
+                                    color = colors.textPrimary,
+                                    fontSize = 14.sp
+                                ),
+                                cursorBrush = SolidColor(colors.accent),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Search),
+                                keyboardActions = KeyboardActions(
+                                    onSearch = {
+                                        if (friendQuery.length == 6) {
+                                            showFriendSearch = false
+                                            onSearchFriend(friendQuery)
+                                            friendQuery = ""
+                                        }
+                                    }
+                                ),
+                                modifier = Modifier.fillMaxWidth()
                             )
                         }
-                        BasicTextField(
-                            value = friendQuery,
-                            onValueChange = { friendQuery = it.filter { ch -> ch.isDigit() }.take(6) },
-                            singleLine = true,
-                            textStyle = LocalTextStyle.current.copy(
+                        if (friendQuery.length == 6) {
+                            Text(
+                                "Open",
                                 fontFamily = ManropeFont,
-                                color = colors.textPrimary,
-                                fontSize = 14.sp
-                            ),
-                            cursorBrush = SolidColor(colors.accent),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(
-                                onSearch = {
-                                    if (friendQuery.length == 6) {
-                                        showFriendSearch = false
-                                        onSearchFriend(friendQuery)
-                                        friendQuery = ""
-                                    }
+                                color = colors.accent,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.clickable {
+                                    showFriendSearch = false
+                                    onSearchFriend(friendQuery)
+                                    friendQuery = ""
                                 }
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    if (friendQuery.length == 6) {
-                        Text(
-                            "Open",
-                            fontFamily = ManropeFont,
-                            color = colors.accent,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.clickable {
-                                showFriendSearch = false
-                                onSearchFriend(friendQuery)
-                                friendQuery = ""
-                            }
-                        )
+                            )
+                        }
                     }
                 }
+                Spacer(Modifier.height(6.dp))
             }
-            Spacer(Modifier.height(6.dp))
         }
 
         // Profile header
@@ -308,7 +322,13 @@ fun ProfileScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            if (isEditing) {
+            AnimatedContent(
+                targetState = isEditing,
+                transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
+                label = "profileEditMode"
+            ) { editing ->
+            Column {
+            if (editing) {
                 OutlinedTextField(
                     value = editUsername,
                     onValueChange = { editUsername = it },
@@ -394,6 +414,8 @@ fun ProfileScreen(
                         fontSize = 13.sp
                     )
                 }
+            }
+            }
             }
         }
 

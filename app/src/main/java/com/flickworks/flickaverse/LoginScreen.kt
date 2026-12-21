@@ -1,5 +1,14 @@
 package com.flickworks.flickaverse
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -91,20 +100,28 @@ fun LoginScreen(
 
         Spacer(Modifier.height(22.dp))
 
-        Text(
-            if (isSignUp) "Create account" else "Sign in",
-            fontFamily = ManropeFont,
-            color = colors.textPrimary,
-            fontSize = 28.sp,
-            fontWeight = FontWeight.SemiBold
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            if (isSignUp) "Start tracking every series you watch." else "Welcome back to Flick-A-Verse.",
-            fontFamily = ManropeFont,
-            color = colors.textSecondary,
-            fontSize = 14.sp
-        )
+        AnimatedContent(
+            targetState = isSignUp,
+            transitionSpec = { (fadeIn(tween(200)) + slideInVertically(tween(200)) { it / 6 }) togetherWith fadeOut(tween(140)) },
+            label = "authHeading"
+        ) { signUp ->
+            Column {
+                Text(
+                    if (signUp) "Create account" else "Sign in",
+                    fontFamily = ManropeFont,
+                    color = colors.textPrimary,
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    if (signUp) "Start tracking every series you watch." else "Welcome back to Flick-A-Verse.",
+                    fontFamily = ManropeFont,
+                    color = colors.textSecondary,
+                    fontSize = 14.sp
+                )
+            }
+        }
 
         Spacer(Modifier.height(26.dp))
 
@@ -145,7 +162,11 @@ fun LoginScreen(
 
         Spacer(Modifier.height(20.dp))
 
-        if (pendingNotice.isNotEmpty()) {
+        AnimatedVisibility(
+            visible = pendingNotice.isNotEmpty(),
+            enter = expandVertically(tween(200)) + fadeIn(tween(180)),
+            exit = shrinkVertically(tween(150)) + fadeOut(tween(120))
+        ) {
             Surface(
                 shape = RoundedCornerShape(10.dp),
                 color = colors.warning.copy(alpha = 0.12f),
@@ -162,7 +183,11 @@ fun LoginScreen(
             }
         }
 
-        if (error.isNotEmpty()) {
+        AnimatedVisibility(
+            visible = error.isNotEmpty(),
+            enter = expandVertically(tween(180)) + fadeIn(tween(160)),
+            exit = shrinkVertically(tween(140)) + fadeOut(tween(100))
+        ) {
             Text(
                 error,
                 fontFamily = ManropeFont,
@@ -203,7 +228,12 @@ fun LoginScreen(
             modifier = Modifier.fillMaxWidth()
         )
 
-        if (!isSignUp) {
+        AnimatedVisibility(
+            visible = !isSignUp,
+            enter = expandVertically(tween(200)) + fadeIn(tween(180)),
+            exit = shrinkVertically(tween(160)) + fadeOut(tween(120))
+        ) {
+            Column {
             Spacer(Modifier.height(6.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -239,6 +269,7 @@ fun LoginScreen(
                 }) {
                     Text("Forgot?", fontFamily = ManropeFont, color = colors.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
+            }
             }
         }
 

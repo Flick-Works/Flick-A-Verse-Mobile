@@ -2,6 +2,12 @@ package com.flickworks.flickaverse
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -120,6 +126,13 @@ fun SeriesDetailScreen(
     }
 
     val pct = if (item.seasonsTotal > 0) ((item.seasonsWatched * 100f) / item.seasonsTotal).toInt().coerceIn(0, 100) else 0
+    var progressStarted by remember(item.id) { mutableStateOf(false) }
+    LaunchedEffect(item.id) { progressStarted = true }
+    val animatedProgress by animateFloatAsState(
+        targetValue = if (progressStarted) pct / 100f else 0f,
+        animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
+        label = "detailProgress"
+    )
     val posterModel = decodePosterModel(item.posterPath)
     val badgeColor = statusColor(item.status, colors)
 
@@ -320,12 +333,15 @@ fun SeriesDetailScreen(
                 }
 
                 // Genres inline
-                if (extra?.genres?.isNotEmpty() == true) {
+                AnimatedVisibility(
+                    visible = extra?.genres?.isNotEmpty() == true,
+                    enter = fadeIn(tween(300)) + slideInVertically(tween(300)) { it / 4 }
+                ) {
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        extra!!.genres.forEach { genre ->
+                        (extra?.genres ?: emptyList()).forEach { genre ->
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
                                 color = colors.surfaceAlt
@@ -356,7 +372,7 @@ fun SeriesDetailScreen(
                         )
                     }
                     LinearProgressIndicator(
-                        progress = { pct / 100f },
+                        progress = { animatedProgress },
                         modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
                         color = if (item.status == "Completed") colors.success else colors.accent,
                         trackColor = colors.surfaceAlt
@@ -403,9 +419,13 @@ fun SeriesDetailScreen(
                 }
 
                 // Horizontal cast strip
-                if (extra?.cast?.isNotEmpty() == true) {
-                    HorizontalDivider(color = colors.hairline)
+                AnimatedVisibility(
+                    visible = extra?.cast?.isNotEmpty() == true,
+                    enter = fadeIn(tween(360)) + slideInVertically(tween(360)) { it / 6 }
+                ) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        HorizontalDivider(color = colors.hairline)
+                        Spacer(Modifier.height(6.dp))
                         Text(
                             "Cast",
                             fontFamily = ManropeFont,
@@ -417,7 +437,7 @@ fun SeriesDetailScreen(
                             modifier = Modifier.horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            extra!!.cast.forEach { c ->
+                            (extra?.cast ?: emptyList()).forEach { c ->
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     modifier = Modifier.width(74.dp)

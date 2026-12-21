@@ -6,6 +6,12 @@ import android.net.Uri
 import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -257,7 +263,12 @@ fun AdminStudioScreen(
         }
 
         // Quick find list (Edit Existing mode)
-        if (isEditMode) {
+        AnimatedVisibility(
+            visible = isEditMode,
+            enter = expandVertically(tween(220)) + fadeIn(tween(180)),
+            exit = shrinkVertically(tween(180)) + fadeOut(tween(140))
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedTextField(
                     value = pickerQuery,
@@ -268,7 +279,11 @@ fun AdminStudioScreen(
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
-                if (quickMatches.isNotEmpty()) {
+                AnimatedVisibility(
+                    visible = quickMatches.isNotEmpty(),
+                    enter = expandVertically(tween(180)) + fadeIn(tween(150)),
+                    exit = shrinkVertically(tween(150)) + fadeOut(tween(120))
+                ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -298,6 +313,7 @@ fun AdminStudioScreen(
                 }
             }
             HorizontalDivider(color = colors.hairline)
+            }
         }
 
         if (err.isNotEmpty()) {
@@ -413,7 +429,11 @@ fun AdminStudioScreen(
         }
 
         // TVMaze Autocomplete Dropdown
-        if (suggestions.isNotEmpty()) {
+        AnimatedVisibility(
+            visible = suggestions.isNotEmpty(),
+            enter = expandVertically(tween(200)) + fadeIn(tween(180)),
+            exit = shrinkVertically(tween(160)) + fadeOut(tween(120))
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
