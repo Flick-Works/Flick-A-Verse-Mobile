@@ -1,26 +1,27 @@
 package com.flickworks.flickaverse
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -34,13 +35,11 @@ fun SuperAdminScreen(
     onBack: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val colors = appColors(isDark)
     var users by remember { mutableStateOf<List<AppUser>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var filterTab by remember { mutableStateOf("all") }
     var errorMsg by remember { mutableStateOf("") }
-    var inspectingEmail by remember { mutableStateOf<String?>(null) }
-    var inspectingSeries by remember { mutableStateOf<List<SeriesItem>>(emptyList()) }
-    var editingUserSeries by remember { mutableStateOf<SeriesItem?>(null) }
 
     fun loadUsers() {
         scope.launch {
@@ -60,30 +59,6 @@ fun SuperAdminScreen(
 
     LaunchedEffect(Unit) { loadUsers() }
 
-    if (editingUserSeries != null && inspectingEmail != null) {
-        AdminStudioScreen(
-            isDark = isDark,
-            ownerEmail = inspectingEmail!!,
-            allSeries = inspectingSeries,
-            initialEdit = editingUserSeries,
-            onSaved = {
-                editingUserSeries = null
-                scope.launch {
-                    inspectingSeries = FirebaseRepo.fetchSeries(inspectingEmail!!)
-                }
-            },
-            onBack = { editingUserSeries = null }
-        )
-        return
-    }
-
-    val bg = if (isDark) Color(0xFF070709) else Color(0xFFF6F6F9)
-    val cardBg = if (isDark) Color(0x14FFFFFF) else Color.White
-    val borderColor = if (isDark) Color(0x28FFFFFF) else Color(0x1A000000)
-    val textPrimary = if (isDark) Color.White else Color(0xFF111115)
-    val textMuted = if (isDark) Color(0xFFA1A1AA) else Color(0xFF52525B)
-    val cinemaRed = Color(0xFFE50914)
-
     val pendingCount = users.count { it.status == "pending" }
     val approvedCount = users.count { it.status == "approved" }
     val bannedCount = users.count { it.status == "banned" }
@@ -98,238 +73,263 @@ fun SuperAdminScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(bg)
+            .background(colors.bg)
             .windowInsetsPadding(WindowInsets.systemBars)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // Clean flat header
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = textPrimary)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
                 }
-                Column {
-                    Text("SUPER ADMIN", fontFamily = ManropeFont, color = cinemaRed, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
-                    Text("User Control", fontFamily = SyneFont, color = textPrimary, fontSize = 22.sp)
-                }
-            }
-            IconButton(onClick = { loadUsers() }) {
-                Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = textPrimary)
-            }
-        }
-
-        // Stats Row
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            StatCard("Pending", pendingCount, Color(0xFFFBBF24), cardBg, borderColor, textMuted, Modifier.weight(1f))
-            StatCard("Approved", approvedCount, Color(0xFF22C55E), cardBg, borderColor, textMuted, Modifier.weight(1f))
-            StatCard("Banned", bannedCount, Color(0xFFEF4444), cardBg, borderColor, textMuted, Modifier.weight(1f))
-        }
-
-        // Filter Chips
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("all" to "All (${users.size})", "pending" to "Pending ($pendingCount)", "banned" to "Banned ($bannedCount)").forEach { (key, label) ->
-                val sel = filterTab == key
-                FilterChip(
-                    selected = sel,
-                    onClick = { filterTab = key },
-                    label = { Text(label, fontFamily = ManropeFont, fontSize = 12.sp) },
-                    shape = CircleShape,
-                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = cinemaRed, selectedLabelColor = Color.White)
+                Text(
+                    "Users",
+                    fontFamily = ManropeFont,
+                    color = colors.textPrimary,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.SemiBold
                 )
             }
+            IconButton(onClick = { loadUsers() }) {
+                Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = colors.textSecondary, modifier = Modifier.size(20.dp))
+            }
         }
 
+        // Inline stats bar (no boxed cards)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            InlineStat("Pending", pendingCount, if (pendingCount > 0) colors.warning else colors.textPrimary, colors)
+            InlineStat("Approved", approvedCount, colors.textPrimary, colors)
+            InlineStat("Banned", bannedCount, if (bannedCount > 0) colors.danger else colors.textPrimary, colors)
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        // Clean single-track segmented filter
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(colors.surfaceAlt)
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            listOf(
+                "all" to "All (${users.size})",
+                "pending" to "Pending ($pendingCount)",
+                "banned" to "Banned ($bannedCount)"
+            ).forEach { (key, label) ->
+                val sel = filterTab == key
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (sel) colors.surface else Color.Transparent,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { filterTab = key }
+                ) {
+                    Box(modifier = Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                        Text(
+                            label,
+                            fontFamily = ManropeFont,
+                            color = if (sel) colors.textPrimary else colors.textSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        HorizontalDivider(color = colors.hairline)
+
         if (errorMsg.isNotEmpty()) {
-            Text(errorMsg, color = Color(0xFFEF4444), fontFamily = ManropeFont, fontSize = 12.sp)
+            Text(
+                errorMsg,
+                color = colors.danger,
+                fontFamily = ManropeFont,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+            )
         }
 
         if (loading) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = cinemaRed)
+                CircularProgressIndicator(color = colors.accent, strokeWidth = 2.dp, modifier = Modifier.size(28.dp))
+            }
+        } else if (filtered.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("No users in this view", fontFamily = ManropeFont, color = colors.textTertiary, fontSize = 13.sp)
             }
         } else {
             LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(bottom = 24.dp),
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 28.dp)
             ) {
-                items(filtered, key = { it.id }) { u ->
-                    val statusColor = when (u.status) {
-                        "approved" -> Color(0xFF22C55E)
-                        "pending" -> Color(0xFFFBBF24)
-                        else -> Color(0xFFEF4444)
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = cardBg,
-                        border = BorderStroke(1.dp, borderColor)
+                itemsIndexed(filtered, key = { _, u -> u.id }) { idx, u ->
+                    val sColor = statusColor(u.status, colors)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onInspectUser(u.email) }
+                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(u.email.ifBlank { u.username }, fontFamily = SyneFont, color = textPrimary, fontSize = 15.sp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(
+                                    u.email.ifBlank { u.username },
+                                    fontFamily = ManropeFont,
+                                    color = colors.textPrimary,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(sColor))
+                                    val meta = buildString {
+                                        append(u.status.replaceFirstChar { it.uppercase() })
+                                        append(" · ${u.seriesCount} titles")
+                                        if (u.friendId.isNotBlank()) append(" · #${u.friendId}")
+                                    }
                                     Text(
-                                        "${u.role.uppercase()}  •  ${u.seriesCount} series" + if (u.friendId.isNotBlank()) "  •  ID: #${u.friendId}" else "",
+                                        meta,
                                         fontFamily = ManropeFont,
-                                        color = textMuted,
-                                        fontSize = 11.sp
+                                        color = colors.textSecondary,
+                                        fontSize = 12.sp
                                     )
                                 }
-                                Surface(shape = CircleShape, color = statusColor.copy(alpha = 0.16f), border = BorderStroke(1.dp, statusColor)) {
-                                    Text(u.status.uppercase(), fontFamily = ManropeFont, color = statusColor, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
-                                }
                             }
+                            Icon(
+                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = "View library",
+                                tint = colors.textTertiary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
 
-                            if (!u.email.equals(adminEmail, ignoreCase = true)) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                    if (u.status == "pending") {
-                                        Button(
-                                            onClick = {
-                                                scope.launch {
-                                                    FirebaseRepo.manageUser(u.email, "approve")
-                                                    loadUsers()
-                                                }
-                                            },
-                                            shape = CircleShape,
-                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF22C55E)),
-                                            modifier = Modifier.weight(1f).height(38.dp)
-                                        ) {
-                                            Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
-                                            Spacer(Modifier.width(4.dp))
-                                            Text(
-                                                if (u.status == "banned") "Restore" else "Approve",
-                                                fontFamily = ManropeFont,
-                                                color = Color.White,
-                                                fontSize = 12.sp
-                                            )
-                                        }
-                                    } else if (u.status == "banned") {
-                                        Button(
-                                            onClick = {
-                                                scope.launch {
-                                                    FirebaseRepo.manageUser(u.email, "approve")
-                                                    loadUsers()
-                                                }
-                                            },
-                                            shape = CircleShape,
-                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF3B82F6)),
-                                            modifier = Modifier.weight(1f).height(38.dp)
-                                        ) {
-                                            Icon(Icons.Default.Refresh, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
-                                            Spacer(Modifier.width(4.dp))
-                                            Text("Restore", fontFamily = ManropeFont, color = Color.White, fontSize = 12.sp)
-                                        }
-                                    }
-                                    if (u.status != "banned") {
-                                        OutlinedButton(
-                                            onClick = {
-                                                scope.launch {
-                                                    FirebaseRepo.manageUser(u.email, "ban")
-                                                    loadUsers()
-                                                }
-                                            },
-                                            shape = CircleShape,
-                                            border = BorderStroke(1.dp, Color(0xFFFBBF24)),
-                                            modifier = Modifier.weight(1f).height(38.dp)
-                                        ) {
-                                            Icon(Icons.Default.Block, contentDescription = null, tint = Color(0xFFFBBF24), modifier = Modifier.size(15.dp))
-                                            Spacer(Modifier.width(4.dp))
-                                            Text("Ban", fontFamily = ManropeFont, color = Color(0xFFFBBF24), fontSize = 12.sp)
-                                        }
-                                    }
-                                    OutlinedButton(
-                                        onClick = { onInspectUser(u.email) },
-                                        shape = CircleShape,
-                                        border = BorderStroke(1.dp, borderColor),
-                                        modifier = Modifier.height(38.dp)
+                        if (!u.email.equals(adminEmail, ignoreCase = true)) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                if (u.status == "pending") {
+                                    ActionButton(
+                                        label = "Approve",
+                                        icon = Icons.Default.Check,
+                                        tint = Color.White,
+                                        bg = colors.success,
+                                        modifier = Modifier.weight(1f)
                                     ) {
-                                        Icon(Icons.Default.List, contentDescription = "Series", tint = textPrimary, modifier = Modifier.size(16.dp))
+                                        scope.launch {
+                                            FirebaseRepo.manageUser(u.email, "approve")
+                                            loadUsers()
+                                        }
                                     }
-                                    OutlinedButton(
-                                        onClick = {
-                                            scope.launch {
-                                                FirebaseRepo.manageUser(u.email, "delete")
-                                                loadUsers()
-                                            }
-                                        },
-                                        shape = CircleShape,
-                                        border = BorderStroke(1.dp, Color(0xFFEF4444)),
-                                        modifier = Modifier.height(38.dp)
+                                } else if (u.status == "banned") {
+                                    ActionButton(
+                                        label = "Restore",
+                                        icon = Icons.Default.Refresh,
+                                        tint = colors.textPrimary,
+                                        bg = colors.surfaceAlt,
+                                        modifier = Modifier.weight(1f)
                                     ) {
-                                        Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color(0xFFEF4444), modifier = Modifier.size(16.dp))
+                                        scope.launch {
+                                            FirebaseRepo.manageUser(u.email, "approve")
+                                            loadUsers()
+                                        }
+                                    }
+                                }
+                                if (u.status != "banned") {
+                                    ActionButton(
+                                        label = "Ban",
+                                        icon = Icons.Default.Block,
+                                        tint = colors.warning,
+                                        bg = colors.surfaceAlt,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        scope.launch {
+                                            FirebaseRepo.manageUser(u.email, "ban")
+                                            loadUsers()
+                                        }
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = colors.danger.copy(alpha = 0.12f),
+                                    onClick = {
+                                        scope.launch {
+                                            FirebaseRepo.manageUser(u.email, "delete")
+                                            loadUsers()
+                                        }
+                                    },
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Default.Delete, contentDescription = "Delete", tint = colors.danger, modifier = Modifier.size(16.dp))
                                     }
                                 }
                             }
                         }
+                    }
+                    if (idx < filtered.lastIndex) {
+                        HorizontalDivider(color = colors.hairline, modifier = Modifier.padding(horizontal = 18.dp))
                     }
                 }
             }
         }
     }
+}
 
-    if (inspectingEmail != null) {
-        AlertDialog(
-            onDismissRequest = { inspectingEmail = null },
-            containerColor = if (isDark) Color(0xFF141216) else Color.White,
-            title = { Text("${inspectingEmail}'s Series (${inspectingSeries.size})", fontFamily = SyneFont, color = textPrimary, fontSize = 16.sp) },
-            text = {
-                if (inspectingSeries.isEmpty()) {
-                    Text("No series added yet.", fontFamily = ManropeFont, color = textMuted)
-                } else {
-                    LazyColumn(modifier = Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(inspectingSeries, key = { it.docId }) { s ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(s.title, fontFamily = ManropeFont, color = textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                    Text("${s.status} · S${s.seasonsWatched}/${s.seasonsTotal}", fontFamily = ManropeFont, color = textMuted, fontSize = 11.sp)
-                                }
-                                IconButton(onClick = { editingUserSeries = s }) {
-                                    Icon(Icons.Default.Edit, contentDescription = "Edit", tint = cinemaRed, modifier = Modifier.size(18.dp))
-                                }
-                                IconButton(onClick = {
-                                    scope.launch {
-                                        FirebaseRepo.deleteSeries(s.docId)
-                                        inspectingSeries = FirebaseRepo.fetchSeries(inspectingEmail!!)
-                                    }
-                                }) {
-                                    Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp))
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { inspectingEmail = null }) {
-                    Text("Close", fontFamily = ManropeFont, color = textPrimary)
-                }
-            }
-        )
+@Composable
+private fun InlineStat(label: String, value: Int, valueColor: Color, colors: AppColors) {
+    Column(horizontalAlignment = Alignment.Start) {
+        Text("$value", fontFamily = ManropeFont, color = valueColor, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, fontFamily = ManropeFont, color = colors.textTertiary, fontSize = 12.sp)
     }
 }
 
 @Composable
-private fun StatCard(
+private fun ActionButton(
     label: String,
-    value: Int,
-    accent: Color,
-    cardBg: Color,
-    borderColor: Color,
-    textMuted: Color,
-    modifier: Modifier = Modifier
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: Color,
+    bg: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
 ) {
-    Surface(shape = RoundedCornerShape(16.dp), color = cardBg, border = BorderStroke(1.dp, borderColor), modifier = modifier) {
-        Column(modifier = Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("$value", fontFamily = SyneFont, color = accent, fontSize = 20.sp)
-            Text(label, fontFamily = ManropeFont, color = textMuted, fontSize = 11.sp)
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = bg,
+        onClick = onClick,
+        modifier = modifier.height(34.dp)
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(5.dp))
+            Text(label, fontFamily = ManropeFont, color = tint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }

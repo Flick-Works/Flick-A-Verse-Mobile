@@ -1,11 +1,5 @@
 package com.flickworks.flickaverse
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -13,7 +7,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -25,10 +18,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -40,7 +31,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
@@ -66,8 +56,7 @@ fun LoginScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var visible by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { visible = true }
+    val colors = appColors(isDark)
 
     var isSignUp by remember { mutableStateOf(false) }
     var identifier by remember { mutableStateOf("") }
@@ -78,312 +67,322 @@ fun LoginScreen(
     var pendingNotice by remember { mutableStateOf("") }
     var checking by remember { mutableStateOf(false) }
 
-    val cardScale by animateFloatAsState(
-        targetValue = if (visible) 1f else 0.92f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
-        label = "loginScale"
-    )
-
-    val bgBrush = if (isDark) {
-        Brush.verticalGradient(listOf(Color(0xFF28070C), Color(0xFF070709), Color(0xFF070709)))
-    } else {
-        Brush.verticalGradient(listOf(Color(0xFFFFECEE), Color(0xFFF6F6F9), Color(0xFFFFFFFF)))
-    }
-    val textPrimary = if (isDark) Color.White else Color(0xFF111115)
-    val textMuted = if (isDark) Color(0xFFA1A1AA) else Color(0xFF52525B)
-    val cardGradient = if (isDark) {
-        Brush.verticalGradient(listOf(Color(0x22FFFFFF), Color(0x0AFFFFFF)))
-    } else {
-        Brush.verticalGradient(listOf(Color(0xE6FFFFFF), Color(0xCCFFFFFF)))
-    }
-    val borderBrush = if (isDark) {
-        Brush.verticalGradient(listOf(Color(0x66FFFFFF), Color(0x18FFFFFF)))
-    } else {
-        Brush.verticalGradient(listOf(Color(0x33000000), Color(0x14000000)))
-    }
-
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(bgBrush)
+            .background(colors.bg)
             .windowInsetsPadding(WindowInsets.systemBars)
             .imePadding()
-            .verticalScroll(rememberScrollState()),
-        contentAlignment = Alignment.Center
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 32.dp),
+        verticalArrangement = Arrangement.Center
     ) {
-        AnimatedVisibility(
-            visible = visible,
-            enter = fadeIn() + slideInVertically(initialOffsetY = { it / 6 })
+        Spacer(Modifier.weight(1f, fill = true))
+
+        // Clean brand mark + editorial heading directly on canvas
+        Image(
+            painter = painterResource(id = R.drawable.flick_logo),
+            contentDescription = "Flick-A-Verse",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(54.dp)
+                .clip(RoundedCornerShape(14.dp))
+        )
+
+        Spacer(Modifier.height(22.dp))
+
+        Text(
+            if (isSignUp) "Create account" else "Sign in",
+            fontFamily = ManropeFont,
+            color = colors.textPrimary,
+            fontSize = 28.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            if (isSignUp) "Start tracking every series you watch." else "Welcome back to Flick-A-Verse.",
+            fontFamily = ManropeFont,
+            color = colors.textSecondary,
+            fontSize = 14.sp
+        )
+
+        Spacer(Modifier.height(26.dp))
+
+        // Subtle single-track mode switch
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(colors.surfaceAlt)
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-            Surface(
-                shape = RoundedCornerShape(28.dp),
-                color = Color.Transparent,
-                border = BorderStroke(1.dp, borderBrush),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 20.dp)
-                    .scale(cardScale)
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(cardGradient)
-            ) {
-                Column(
-                    modifier = Modifier.padding(24.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+            listOf(false to "Sign in", true to "Create account").forEach { (mode, label) ->
+                val sel = isSignUp == mode
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (sel) colors.surface else Color.Transparent,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable {
+                            isSignUp = mode
+                            error = ""
+                            pendingNotice = ""
+                        }
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Image(
-                            painter = painterResource(id = R.drawable.flick_logo),
-                            contentDescription = "Flick-a-Verse",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))
+                    Box(modifier = Modifier.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
+                        Text(
+                            label,
+                            fontFamily = ManropeFont,
+                            color = if (sel) colors.textPrimary else colors.textSecondary,
+                            fontSize = 13.sp,
+                            fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal
                         )
-                        Column {
-                            Text("Flick-a-Verse", fontFamily = SyneFont, color = textPrimary, fontSize = 20.sp)
-                            Text("PERSONAL SERIES VAULT", fontFamily = ManropeFont, color = Color(0xFFE50914), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp)
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(CircleShape)
-                            .background(if (isDark) Color(0x14FFFFFF) else Color(0x12000000))
-                            .padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        listOf(false to "Sign In", true to "Create Account").forEach { (mode, label) ->
-                            val sel = isSignUp == mode
-                            Surface(
-                                shape = CircleShape,
-                                color = if (sel) Color(0xFFE50914) else Color.Transparent,
-                                modifier = Modifier.weight(1f).clickable {
-                                    isSignUp = mode
-                                    error = ""
-                                    pendingNotice = ""
-                                }
-                            ) {
-                                Text(
-                                    label,
-                                    fontFamily = ManropeFont,
-                                    color = if (sel) Color.White else textMuted,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(vertical = 8.dp),
-                                    textAlign = TextAlign.Center
-                                )
-                            }
-                        }
-                    }
-
-                    Text(
-                        if (isSignUp) "Join Flick-a-Verse." else "Sign in.",
-                        fontFamily = SyneFont,
-                        color = textPrimary,
-                        fontSize = 26.sp
-                    )
-
-                    if (pendingNotice.isNotEmpty()) {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = Color(0x26F59E0B),
-                            border = BorderStroke(1.dp, Color(0x88F59E0B))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Icon(Icons.Default.HourglassTop, contentDescription = null, tint = Color(0xFFFBBF24))
-                                Text(pendingNotice, fontFamily = ManropeFont, color = Color(0xFFFDE68A), fontSize = 12.sp)
-                            }
-                        }
-                    }
-
-                    if (error.isNotEmpty()) {
-                        Text(error, fontFamily = ManropeFont, color = Color(0xFFEF4444), fontSize = 12.sp)
-                    }
-
-                    OutlinedTextField(
-                        value = identifier,
-                        onValueChange = { identifier = it; error = ""; pendingNotice = "" },
-                        label = { Text("Email Address", fontFamily = ManropeFont) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    OutlinedTextField(
-                        value = password,
-                        onValueChange = { password = it; error = ""; pendingNotice = "" },
-                        label = { Text("Password", fontFamily = ManropeFont) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        visualTransformation = if (showPass) VisualTransformation.None else PasswordVisualTransformation(),
-                        trailingIcon = {
-                            IconButton(onClick = { showPass = !showPass }) {
-                                Icon(
-                                    if (showPass) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                    contentDescription = "Toggle password",
-                                    tint = textMuted
-                                )
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    if (!isSignUp) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.clickable { rememberMe = !rememberMe }
-                            ) {
-                                Checkbox(
-                                    checked = rememberMe,
-                                    onCheckedChange = { rememberMe = it },
-                                    colors = CheckboxDefaults.colors(checkedColor = Color(0xFFE50914))
-                                )
-                                Text("Remember me", fontFamily = ManropeFont, color = textPrimary, fontSize = 13.sp)
-                            }
-                            TextButton(onClick = {
-                                val email = if (identifier.trim().equals("flick", true)) FirebaseRepo.SUPER_ADMIN_EMAIL else identifier.trim()
-                                if (!email.contains("@")) {
-                                    error = "Enter your email above to reset password."
-                                    return@TextButton
-                                }
-                                scope.launch {
-                                    try {
-                                        FirebaseRepo.auth.sendPasswordResetEmail(email).await()
-                                        pendingNotice = "Password reset link sent to $email!"
-                                        error = ""
-                                    } catch (e: Exception) {
-                                        error = e.message ?: "Could not send reset email."
-                                    }
-                                }
-                            }) {
-                                Text("Forgot?", fontFamily = ManropeFont, color = Color(0xFFE50914), fontSize = 12.sp)
-                            }
-                        }
-                    }
-
-                    Button(
-                        onClick = {
-                            val raw = identifier.trim()
-                            val email = if (raw.equals("flick", ignoreCase = true)) FirebaseRepo.SUPER_ADMIN_EMAIL else raw.lowercase()
-                            if (!email.contains("@") || password.length < 6) {
-                                error = "Enter a valid email and password (6+ chars)."
-                                return@Button
-                            }
-                            checking = true
-                            error = ""
-                            pendingNotice = ""
-                            scope.launch {
-                                try {
-                                    if (isSignUp) {
-                                        val res = FirebaseRepo.auth.createUserWithEmailAndPassword(email, password).await()
-                                        res.user?.sendEmailVerification()?.await()
-                                        FirebaseRepo.ensureUserDoc(email, defaultStatus = "pending")
-                                        FirebaseRepo.auth.signOut()
-                                        pendingNotice = "Verification email sent! Account is pending Super Admin approval."
-                                        isSignUp = false
-                                    } else {
-                                        val res = FirebaseRepo.auth.signInWithEmailAndPassword(email, password).await()
-                                        val user = res.user ?: throw RuntimeException("Login failed")
-                                        if (!user.isEmailVerified && email != FirebaseRepo.SUPER_ADMIN_EMAIL) {
-                                            FirebaseRepo.auth.signOut()
-                                            error = "Please verify your email first (check inbox)."
-                                            return@launch
-                                        }
-                                        val (role, status) = FirebaseRepo.ensureUserDoc(email, defaultStatus = "pending")
-                                        when (status) {
-                                            "approved" -> onSuccess(role, email, rememberMe)
-                                            "banned" -> {
-                                                FirebaseRepo.auth.signOut()
-                                                error = "Your account has been banned by Super Admin."
-                                            }
-                                            else -> {
-                                                FirebaseRepo.auth.signOut()
-                                                pendingNotice = "Account is pending approval by Super Admin."
-                                            }
-                                        }
-                                    }
-                                } catch (e: Exception) {
-                                    error = e.message ?: "Authentication failed"
-                                } finally {
-                                    checking = false
-                                }
-                            }
-                        },
-                        enabled = !checking,
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE50914)),
-                        modifier = Modifier.fillMaxWidth().height(48.dp)
-                    ) {
-                        if (checking) {
-                            CircularProgressIndicator(color = Color.White, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                        } else {
-                            Text(
-                                if (isSignUp) "Create Account" else "Sign in",
-                                fontFamily = ManropeFont,
-                                color = Color.White,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-
-                    // Modern Bottom-Sheet Google Sign-In (Credential Manager) with Google G Logo
-                    OutlinedButton(
-                        onClick = {
-                            checking = true
-                            error = ""
-                            pendingNotice = ""
-                            scope.launch {
-                                try {
-                                    val cm = CredentialManager.create(context)
-                                    val googleIdOption = GetSignInWithGoogleOption.Builder(WEB_CLIENT_ID)
-                                        .build()
-                                    val request = GetCredentialRequest.Builder()
-                                        .addCredentialOption(googleIdOption)
-                                        .build()
-                                    val result = cm.getCredential(context, request)
-                                    val googleCred = GoogleIdTokenCredential.createFrom(result.credential.data)
-                                    val firebaseCred = GoogleAuthProvider.getCredential(googleCred.idToken, null)
-                                    val authRes = FirebaseRepo.auth.signInWithCredential(firebaseCred).await()
-                                    val email = authRes.user?.email?.lowercase() ?: throw RuntimeException("No email")
-                                    val (role, status) = FirebaseRepo.ensureUserDoc(email, defaultStatus = "pending")
-                                    when (status) {
-                                        "approved" -> onSuccess(role, email, rememberMe)
-                                        "banned" -> {
-                                            FirebaseRepo.auth.signOut()
-                                            error = "Your account has been banned by Super Admin."
-                                        }
-                                        else -> {
-                                            FirebaseRepo.auth.signOut()
-                                            pendingNotice = "Account is pending approval by Super Admin."
-                                        }
-                                    }
-                                } catch (e: Exception) {
-                                    error = e.message ?: "Google sign-in cancelled or failed"
-                                } finally {
-                                    checking = false
-                                }
-                            }
-                        },
-                        enabled = !checking,
-                        shape = CircleShape,
-                        border = BorderStroke(1.dp, if (isDark) Color(0x33FFFFFF) else Color(0x22000000)),
-                        modifier = Modifier.fillMaxWidth().height(46.dp)
-                    ) {
-                        GoogleGLogo(modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(10.dp))
-                        Text("Continue with Google", fontFamily = ManropeFont, color = textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
         }
+
+        Spacer(Modifier.height(20.dp))
+
+        if (pendingNotice.isNotEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = colors.warning.copy(alpha = 0.12f),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(Icons.Default.HourglassTop, contentDescription = null, tint = colors.warning, modifier = Modifier.size(18.dp))
+                    Text(pendingNotice, fontFamily = ManropeFont, color = colors.textPrimary, fontSize = 12.sp, lineHeight = 17.sp)
+                }
+            }
+        }
+
+        if (error.isNotEmpty()) {
+            Text(
+                error,
+                fontFamily = ManropeFont,
+                color = colors.danger,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(bottom = 12.dp)
+            )
+        }
+
+        OutlinedTextField(
+            value = identifier,
+            onValueChange = { identifier = it; error = ""; pendingNotice = "" },
+            label = { Text("Email", fontFamily = ManropeFont, fontSize = 13.sp) },
+            singleLine = true,
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(Modifier.height(12.dp))
+
+        OutlinedTextField(
+            value = password,
+            onValueChange = { password = it; error = ""; pendingNotice = "" },
+            label = { Text("Password", fontFamily = ManropeFont, fontSize = 13.sp) },
+            singleLine = true,
+            shape = RoundedCornerShape(10.dp),
+            visualTransformation = if (showPass) VisualTransformation.None else PasswordVisualTransformation(),
+            trailingIcon = {
+                IconButton(onClick = { showPass = !showPass }) {
+                    Icon(
+                        if (showPass) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                        contentDescription = "Toggle password",
+                        tint = colors.textTertiary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        if (!isSignUp) {
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.clickable { rememberMe = !rememberMe }
+                ) {
+                    Checkbox(
+                        checked = rememberMe,
+                        onCheckedChange = { rememberMe = it },
+                        colors = CheckboxDefaults.colors(checkedColor = colors.accent)
+                    )
+                    Text("Keep me signed in", fontFamily = ManropeFont, color = colors.textSecondary, fontSize = 13.sp)
+                }
+                TextButton(onClick = {
+                    val email = if (identifier.trim().equals("flick", true)) FirebaseRepo.SUPER_ADMIN_EMAIL else identifier.trim()
+                    if (!email.contains("@")) {
+                        error = "Enter your email first to reset password."
+                        return@TextButton
+                    }
+                    scope.launch {
+                        try {
+                            FirebaseRepo.auth.sendPasswordResetEmail(email).await()
+                            pendingNotice = "Password reset link sent to $email."
+                            error = ""
+                        } catch (e: Exception) {
+                            error = e.message ?: "Could not send reset email."
+                        }
+                    }
+                }) {
+                    Text("Forgot?", fontFamily = ManropeFont, color = colors.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(18.dp))
+
+        Button(
+            onClick = {
+                val raw = identifier.trim()
+                val email = if (raw.equals("flick", ignoreCase = true)) FirebaseRepo.SUPER_ADMIN_EMAIL else raw.lowercase()
+                if (!email.contains("@") || password.length < 6) {
+                    error = "Enter a valid email and password (6+ chars)."
+                    return@Button
+                }
+                checking = true
+                error = ""
+                pendingNotice = ""
+                scope.launch {
+                    try {
+                        if (isSignUp) {
+                            val res = FirebaseRepo.auth.createUserWithEmailAndPassword(email, password).await()
+                            res.user?.sendEmailVerification()?.await()
+                            FirebaseRepo.ensureUserDoc(email, defaultStatus = "pending")
+                            FirebaseRepo.auth.signOut()
+                            pendingNotice = "Verification email sent. Account is pending approval."
+                            isSignUp = false
+                        } else {
+                            val res = FirebaseRepo.auth.signInWithEmailAndPassword(email, password).await()
+                            val user = res.user ?: throw RuntimeException("Login failed")
+                            if (!user.isEmailVerified && email != FirebaseRepo.SUPER_ADMIN_EMAIL) {
+                                FirebaseRepo.auth.signOut()
+                                error = "Please verify your email first (check inbox)."
+                                return@launch
+                            }
+                            val (role, status) = FirebaseRepo.ensureUserDoc(email, defaultStatus = "pending")
+                            when (status) {
+                                "approved" -> onSuccess(role, email, rememberMe)
+                                "banned" -> {
+                                    FirebaseRepo.auth.signOut()
+                                    error = "Your account has been banned."
+                                }
+                                else -> {
+                                    FirebaseRepo.auth.signOut()
+                                    pendingNotice = "Account is pending approval."
+                                }
+                            }
+                        }
+                    } catch (e: Exception) {
+                        error = e.message ?: "Authentication failed"
+                    } finally {
+                        checking = false
+                    }
+                }
+            },
+            enabled = !checking,
+            shape = RoundedCornerShape(10.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = colors.accent),
+            modifier = Modifier.fillMaxWidth().height(48.dp)
+        ) {
+            if (checking) {
+                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+            } else {
+                Text(
+                    if (isSignUp) "Create account" else "Continue",
+                    fontFamily = ManropeFont,
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            HorizontalDivider(color = colors.hairline, modifier = Modifier.weight(1f))
+            Text("or", fontFamily = ManropeFont, color = colors.textTertiary, fontSize = 12.sp)
+            HorizontalDivider(color = colors.hairline, modifier = Modifier.weight(1f))
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = colors.surfaceAlt,
+            border = BorderStroke(0.5.dp, colors.hairline),
+            onClick = {
+                if (checking) return@Surface
+                checking = true
+                error = ""
+                pendingNotice = ""
+                scope.launch {
+                    try {
+                        val cm = CredentialManager.create(context)
+                        val googleIdOption = GetSignInWithGoogleOption.Builder(WEB_CLIENT_ID).build()
+                        val request = GetCredentialRequest.Builder()
+                            .addCredentialOption(googleIdOption)
+                            .build()
+                        val result = cm.getCredential(context, request)
+                        val googleCred = GoogleIdTokenCredential.createFrom(result.credential.data)
+                        val firebaseCred = GoogleAuthProvider.getCredential(googleCred.idToken, null)
+                        val authRes = FirebaseRepo.auth.signInWithCredential(firebaseCred).await()
+                        val email = authRes.user?.email?.lowercase() ?: throw RuntimeException("No email")
+                        val (role, status) = FirebaseRepo.ensureUserDoc(email, defaultStatus = "pending")
+                        when (status) {
+                            "approved" -> onSuccess(role, email, rememberMe)
+                            "banned" -> {
+                                FirebaseRepo.auth.signOut()
+                                error = "Your account has been banned."
+                            }
+                            else -> {
+                                FirebaseRepo.auth.signOut()
+                                pendingNotice = "Account is pending approval."
+                            }
+                        }
+                    } catch (e: Exception) {
+                        error = e.message ?: "Google sign-in cancelled or failed"
+                    } finally {
+                        checking = false
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth().height(48.dp)
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                GoogleGLogo(modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    "Continue with Google",
+                    fontFamily = ManropeFont,
+                    color = colors.textPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+
+        Spacer(Modifier.weight(1f, fill = true))
     }
 }
 

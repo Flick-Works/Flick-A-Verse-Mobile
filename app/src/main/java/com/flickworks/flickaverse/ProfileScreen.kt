@@ -16,30 +16,36 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.ByteArrayOutputStream
 
@@ -54,13 +60,9 @@ fun ProfileScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
-    val bgColor = if (isDark) Color(0xFF0A090C) else Color(0xFFF6F6F9)
-    val cardColor = if (isDark) Color(0xFF141216) else Color.White
-    val textPrimary = if (isDark) Color.White else Color(0xFF111115)
-    val textMuted = if (isDark) Color(0xFF9A9AA6) else Color(0xFF666672)
-    val borderColor = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.08f)
-    val cinemaRed = Color(0xFFE50914)
+    val colors = appColors(isDark)
 
     var profile by remember { mutableStateOf(UserProfile(email = userEmail, username = userEmail.substringBefore("@"))) }
     var isEditing by remember { mutableStateOf(false) }
@@ -70,6 +72,7 @@ fun ProfileScreen(
     var saving by remember { mutableStateOf(false) }
     var showFriendSearch by remember { mutableStateOf(false) }
     var friendQuery by remember { mutableStateOf("") }
+    var copiedId by remember { mutableStateOf(false) }
 
     LaunchedEffect(userEmail) {
         try {
@@ -79,6 +82,13 @@ fun ProfileScreen(
             editBio = loaded.bio
             editPhoto = loaded.photoUrl
         } catch (_: Exception) {
+        }
+    }
+
+    LaunchedEffect(copiedId) {
+        if (copiedId) {
+            delay(1600)
+            copiedId = false
         }
     }
 
@@ -93,7 +103,7 @@ fun ProfileScreen(
                     val ratio = minOf(maxDim.toFloat() / bmp.width, maxDim.toFloat() / bmp.height, 1f)
                     val scaled = Bitmap.createScaledBitmap(bmp, (bmp.width * ratio).toInt(), (bmp.height * ratio).toInt(), true)
                     val out = ByteArrayOutputStream()
-                    scaled.compress(Bitmap.CompressFormat.JPEG, 80, out)
+                    scaled.compress(Bitmap.CompressFormat.JPEG, 82, out)
                     val b64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
                     editPhoto = "data:image/jpeg;base64,$b64"
                     if (!isEditing) {
@@ -111,43 +121,54 @@ fun ProfileScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(bgColor)
+            .background(colors.bg)
             .statusBarsPadding()
+            .navigationBarsPadding()
     ) {
-        // Top Bar
+        // Minimal editorial top bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 6.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.Default.Close, contentDescription = "Back", tint = textPrimary)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
                 }
                 Text(
-                    text = "@${profile.username}",
-                    fontFamily = SyneFont,
-                    color = textPrimary,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold
+                    text = profile.username,
+                    fontFamily = ManropeFont,
+                    color = colors.textPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             if (!isReadOnly) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { showFriendSearch = !showFriendSearch }) {
-                        Icon(Icons.Default.Search, contentDescription = "Find Friend", tint = cinemaRed)
+                        Icon(
+                            if (showFriendSearch) Icons.Default.Close else Icons.Default.Search,
+                            contentDescription = "Find user by ID",
+                            tint = colors.textPrimary
+                        )
                     }
                     if (isEditing) {
-                        IconButton(
+                        TextButton(
                             onClick = {
-                                if (saving) return@IconButton
+                                if (saving) return@TextButton
                                 saving = true
                                 scope.launch {
                                     try {
                                         FirebaseRepo.updateUserProfile(userEmail, editUsername, editBio, editPhoto)
-                                        profile = profile.copy(username = editUsername.trim(), bio = editBio.trim(), photoUrl = editPhoto)
+                                        profile = profile.copy(
+                                            username = editUsername.trim().ifBlank { profile.username },
+                                            bio = editBio.trim(),
+                                            photoUrl = editPhoto
+                                        )
                                         isEditing = false
                                     } finally {
                                         saving = false
@@ -155,52 +176,105 @@ fun ProfileScreen(
                                 }
                             }
                         ) {
-                            Icon(Icons.Default.Check, contentDescription = "Save", tint = cinemaRed)
+                            Text(
+                                if (saving) "Saving" else "Save",
+                                fontFamily = ManropeFont,
+                                color = colors.accent,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp
+                            )
                         }
                     } else {
                         IconButton(onClick = { isEditing = true }) {
-                            Icon(Icons.Default.Edit, contentDescription = "Edit Profile", tint = textPrimary)
+                            Icon(Icons.Default.Edit, contentDescription = "Edit profile", tint = colors.textPrimary, modifier = Modifier.size(20.dp))
                         }
                     }
                 }
             }
         }
 
+        // Inline 6-digit friend ID lookup
         if (showFriendSearch && !isReadOnly) {
-            OutlinedTextField(
-                value = friendQuery,
-                onValueChange = { friendQuery = it.filter { ch -> ch.isDigit() }.take(6) },
-                placeholder = { Text("Enter 6-digit Friend ID & press Enter", fontSize = 13.sp) },
-                singleLine = true,
-                shape = CircleShape,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(
-                    onSearch = {
-                        if (friendQuery.length == 6) {
-                            showFriendSearch = false
-                            onSearchFriend(friendQuery)
-                        }
-                    }
-                ),
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = colors.surfaceAlt,
+                border = BorderStroke(0.5.dp, colors.hairline),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 6.dp)
-            )
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Default.Search, contentDescription = null, tint = colors.textTertiary, modifier = Modifier.size(18.dp))
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (friendQuery.isEmpty()) {
+                            Text(
+                                "Enter 6-digit ID to view profile",
+                                fontFamily = ManropeFont,
+                                color = colors.textTertiary,
+                                fontSize = 13.sp
+                            )
+                        }
+                        BasicTextField(
+                            value = friendQuery,
+                            onValueChange = { friendQuery = it.filter { ch -> ch.isDigit() }.take(6) },
+                            singleLine = true,
+                            textStyle = LocalTextStyle.current.copy(
+                                fontFamily = ManropeFont,
+                                color = colors.textPrimary,
+                                fontSize = 14.sp
+                            ),
+                            cursorBrush = SolidColor(colors.accent),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(
+                                onSearch = {
+                                    if (friendQuery.length == 6) {
+                                        showFriendSearch = false
+                                        onSearchFriend(friendQuery)
+                                        friendQuery = ""
+                                    }
+                                }
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    if (friendQuery.length == 6) {
+                        Text(
+                            "Open",
+                            fontFamily = ManropeFont,
+                            color = colors.accent,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clickable {
+                                showFriendSearch = false
+                                onSearchFriend(friendQuery)
+                                friendQuery = ""
+                            }
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
         }
 
-        // Profile Header (Instagram-style)
-        Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+        // Profile header
+        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                horizontalArrangement = Arrangement.spacedBy(22.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Box(
                     modifier = Modifier
-                        .size(84.dp)
+                        .size(78.dp)
                         .clip(CircleShape)
-                        .background(cardColor)
-                        .border(2.dp, cinemaRed, CircleShape)
+                        .background(colors.surfaceAlt)
+                        .border(1.dp, if (isEditing) colors.accent else colors.hairline, CircleShape)
                         .clickable(enabled = !isReadOnly) { imagePicker.launch("image/*") },
                     contentAlignment = Alignment.Center
                 ) {
@@ -208,22 +282,27 @@ fun ProfileScreen(
                     if (photoToShow.isNotBlank()) {
                         AsyncImage(
                             model = decodePosterModel(photoToShow),
-                            contentDescription = "Profile Photo",
+                            contentDescription = "Profile photo",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
                         )
                     } else {
-                        Icon(Icons.Default.Person, contentDescription = "Upload Photo", tint = textMuted, modifier = Modifier.size(38.dp))
+                        Icon(
+                            Icons.Default.Person,
+                            contentDescription = "Upload photo",
+                            tint = colors.textTertiary,
+                            modifier = Modifier.size(34.dp)
+                        )
                     }
                 }
 
                 Row(
                     modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.SpaceEvenly
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    ProfileStat(seriesList.size.toString(), "Series", textPrimary, textMuted)
-                    ProfileStat(seriesList.count { it.status == "Watching" }.toString(), "Watching", textPrimary, textMuted)
-                    ProfileStat(seriesList.count { it.status == "Completed" }.toString(), "Completed", textPrimary, textMuted)
+                    ProfileStat(seriesList.size.toString(), "Titles", colors)
+                    ProfileStat(seriesList.count { it.status == "Watching" }.toString(), "Watching", colors)
+                    ProfileStat(seriesList.count { it.status == "Completed" }.toString(), "Finished", colors)
                 }
             }
 
@@ -233,70 +312,112 @@ fun ProfileScreen(
                 OutlinedTextField(
                     value = editUsername,
                     onValueChange = { editUsername = it },
-                    label = { Text("Username") },
+                    label = { Text("Display name", fontFamily = ManropeFont, fontSize = 12.sp) },
                     singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 OutlinedTextField(
                     value = editBio,
                     onValueChange = { editBio = it },
-                    label = { Text("Bio") },
+                    label = { Text("Bio", fontFamily = ManropeFont, fontSize = 12.sp) },
                     maxLines = 3,
+                    shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    "Tap your photo above to change it",
+                    fontFamily = ManropeFont,
+                    color = colors.textTertiary,
+                    fontSize = 11.sp
+                )
             } else {
-                Text(profile.username, fontFamily = SyneFont, color = textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                if (profile.friendId.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Surface(
-                        shape = CircleShape,
-                        color = cinemaRed.copy(alpha = 0.14f),
-                        border = BorderStroke(1.dp, cinemaRed.copy(alpha = 0.4f))
-                    ) {
-                        Text(
-                            text = "ID: #${profile.friendId}",
-                            fontFamily = ManropeFont,
-                            color = textPrimary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                        )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        profile.username,
+                        fontFamily = ManropeFont,
+                        color = colors.textPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    if (profile.friendId.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = colors.surfaceAlt,
+                            modifier = Modifier.clickable {
+                                clipboard.setText(AnnotatedString(profile.friendId))
+                                copiedId = true
+                            }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = if (copiedId) "Copied" else "#${profile.friendId}",
+                                    fontFamily = ManropeFont,
+                                    color = if (copiedId) colors.success else colors.textSecondary,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Icon(
+                                    if (copiedId) Icons.Default.Check else Icons.Default.ContentCopy,
+                                    contentDescription = "Copy ID",
+                                    tint = if (copiedId) colors.success else colors.textTertiary,
+                                    modifier = Modifier.size(10.dp)
+                                )
+                            }
+                        }
                     }
                 }
                 if (profile.bio.isNotBlank()) {
                     Spacer(modifier = Modifier.height(6.dp))
-                    Text(profile.bio, fontFamily = ManropeFont, color = textMuted, fontSize = 13.sp)
+                    Text(
+                        profile.bio,
+                        fontFamily = ManropeFont,
+                        color = colors.textSecondary,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp
+                    )
                 } else if (!isReadOnly) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text("Tap edit to add your bio...", fontFamily = ManropeFont, color = textMuted.copy(alpha = 0.6f), fontSize = 12.sp)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        "Add a bio",
+                        fontFamily = ManropeFont,
+                        color = colors.textTertiary,
+                        fontSize = 13.sp,
+                        modifier = Modifier.clickable { isEditing = true }
+                    )
                 }
             }
-
-            Spacer(modifier = Modifier.height(16.dp))
-            HorizontalDivider(color = borderColor)
-            Spacer(modifier = Modifier.height(10.dp))
         }
 
-        // Posts / Series Grid
+        HorizontalDivider(color = colors.hairline)
+
+        // Tight, cinema-style 3-column poster grid (no footer clutter)
         if (seriesList.isEmpty()) {
             Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text("No series posted yet.", fontFamily = ManropeFont, color = textMuted)
+                Text("No series yet", fontFamily = ManropeFont, color = colors.textTertiary, fontSize = 13.sp)
             }
         } else {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                contentPadding = PaddingValues(start = 2.dp, end = 2.dp, top = 2.dp, bottom = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
                 modifier = Modifier.weight(1f).fillMaxWidth()
             ) {
                 items(seriesList, key = { it.docId.ifBlank { it.title } }) { item ->
                     Box(
                         modifier = Modifier
-                            .aspectRatio(0.7f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(cardColor)
+                            .aspectRatio(2f / 3f)
+                            .background(colors.surfaceAlt)
                             .clickable { onSeriesClick(item) }
                     ) {
                         if (!item.posterPath.isNullOrBlank()) {
@@ -307,100 +428,42 @@ fun ProfileScreen(
                                 modifier = Modifier.fillMaxSize()
                             )
                         } else {
-                            Box(modifier = Modifier.fillMaxSize().padding(6.dp), contentAlignment = Alignment.Center) {
-                                Text(item.title, fontFamily = ManropeFont, color = textMuted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Box(
+                                modifier = Modifier.fillMaxSize().padding(8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    item.title,
+                                    fontFamily = ManropeFont,
+                                    color = colors.textSecondary,
+                                    fontSize = 11.sp,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
                 }
             }
         }
-
-        MadeByFlickFooter(
-            cardColor = cardColor,
-            borderColor = borderColor,
-            textPrimary = textPrimary,
-            textMuted = textMuted
-        )
     }
 }
 
 @Composable
-private fun MadeByFlickFooter(
-    cardColor: Color,
-    borderColor: Color,
-    textPrimary: Color,
-    textMuted: Color
-) {
-    val uriHandler = LocalUriHandler.current
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(cardColor)
-            .border(1.dp, borderColor, RoundedCornerShape(14.dp))
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
+private fun ProfileStat(value: String, label: String, colors: AppColors) {
+    Column(horizontalAlignment = Alignment.Start) {
         Text(
-            text = "Made by Flick",
-            fontFamily = SyneFont,
-            color = textPrimary,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Bold
+            value,
+            fontFamily = ManropeFont,
+            color = colors.textPrimary,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.SemiBold
         )
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            listOf(
-                "GitHub" to "https://github.com/Flick-Works",
-                "Instagram" to "https://instagram.com/Vansh._.patel31",
-                "X" to "https://x.com/FlickForReal69"
-            ).forEach { (label, url) ->
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = Color.Transparent,
-                    border = BorderStroke(1.dp, borderColor),
-                    modifier = Modifier.clickable {
-                        try {
-                            uriHandler.openUri(url)
-                        } catch (_: Exception) { }
-                    }
-                ) {
-                    Text(
-                        text = label,
-                        fontFamily = ManropeFont,
-                        color = textMuted,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                    )
-                }
-            }
-        }
+        Text(
+            label,
+            fontFamily = ManropeFont,
+            color = colors.textTertiary,
+            fontSize = 12.sp
+        )
     }
-}
-
-@Composable
-private fun ProfileStat(value: String, label: String, textPrimary: Color, textMuted: Color) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, fontFamily = SyneFont, color = textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        Text(label, fontFamily = ManropeFont, color = textMuted, fontSize = 11.sp)
-    }
-}
-
-private fun decodePosterModel(path: String): Any {
-    if (path.startsWith("data:image") && path.contains(",")) {
-        return try {
-            val b64 = path.substringAfter(",")
-            Base64.decode(b64, Base64.DEFAULT)
-        } catch (_: Exception) {
-            path
-        }
-    }
-    return path
 }

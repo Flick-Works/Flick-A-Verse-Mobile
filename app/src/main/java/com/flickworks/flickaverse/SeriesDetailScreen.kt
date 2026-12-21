@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -11,18 +12,23 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -37,7 +43,9 @@ private data class CastMember(val name: String, val role: String, val imageUrl: 
 private data class TvMazeInfo(
     val rating: Double?,
     val premiered: String?,
-    val metaLine: String?,
+    val genres: List<String>,
+    val network: String?,
+    val runtime: Int?,
     val showStatus: String?,
     val language: String?,
     val imdbId: String?,
@@ -52,6 +60,7 @@ fun SeriesDetailScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val colors = appColors(isDark)
     var extra by remember(item.id) { mutableStateOf<TvMazeInfo?>(null) }
 
     LaunchedEffect(item.title) {
@@ -75,16 +84,11 @@ fun SeriesDetailScreen(
                 val network = json.optJSONObject("network")?.optString("name")
                     ?: json.optJSONObject("webChannel")?.optString("name")
                 val runtime = if (json.isNull("averageRuntime")) null else json.optInt("averageRuntime")
-                val metaParts = listOfNotNull(
-                    genres.takeIf { it.isNotEmpty() }?.joinToString(" • "),
-                    network?.takeIf { it.isNotBlank() },
-                    runtime?.let { "${it}m / ep" }
-                )
                 val imdb = json.optJSONObject("externals")?.let { if (it.isNull("imdb")) null else it.optString("imdb") }
                 val castArr = json.optJSONObject("_embedded")?.optJSONArray("cast")
                 val cast = buildList {
                     if (castArr != null) {
-                        for (i in 0 until minOf(6, castArr.length())) {
+                        for (i in 0 until minOf(10, castArr.length())) {
                             val c = castArr.getJSONObject(i)
                             val person = c.optJSONObject("person")
                             val charObj = c.optJSONObject("character")
@@ -101,7 +105,9 @@ fun SeriesDetailScreen(
                 TvMazeInfo(
                     rating = rating,
                     premiered = premiered,
-                    metaLine = metaParts.takeIf { it.isNotEmpty() }?.joinToString(" | "),
+                    genres = genres,
+                    network = network?.takeIf { it.isNotBlank() },
+                    runtime = runtime,
                     showStatus = if (json.isNull("status")) null else json.optString("status"),
                     language = if (json.isNull("language")) null else json.optString("language"),
                     imdbId = imdb,
@@ -113,190 +119,346 @@ fun SeriesDetailScreen(
         }
     }
 
-    val bg = if (isDark) Color(0xFF070709) else Color(0xFFF6F6F9)
-    val cardBg = if (isDark) Color(0x14FFFFFF) else Color.White
-    val borderColor = if (isDark) Color(0x28FFFFFF) else Color(0x1A000000)
-    val textPrimary = if (isDark) Color.White else Color(0xFF111115)
-    val textMuted = if (isDark) Color(0xFFA1A1AA) else Color(0xFF52525B)
-    val cinemaRed = Color(0xFFE50914)
     val pct = if (item.seasonsTotal > 0) ((item.seasonsWatched * 100f) / item.seasonsTotal).toInt().coerceIn(0, 100) else 0
+    val posterModel = decodePosterModel(item.posterPath)
+    val badgeColor = statusColor(item.status, colors)
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(bg)
-            .windowInsetsPadding(WindowInsets.systemBars)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .background(colors.bg)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
         ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = textPrimary)
-            }
-            Button(
-                onClick = onEdit,
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(containerColor = cinemaRed)
-            ) {
-                Icon(Icons.Default.Edit, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Edit in Studio", fontFamily = ManropeFont, color = Color.White, fontSize = 12.sp)
-            }
-        }
-
-        // Poster + Badges Row
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
-            AsyncImage(
-                model = decodePosterModel(item.posterPath),
-                contentDescription = item.title,
-                contentScale = ContentScale.Crop,
+            // Editorial Backdrop Hero
+            Box(
                 modifier = Modifier
-                    .width(130.dp)
-                    .aspectRatio(2f / 3f)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color(0xFF141418))
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Surface(shape = CircleShape, color = cinemaRed) {
-                        Text(item.status, fontFamily = ManropeFont, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
-                    }
-                    if (item.year != null) {
-                        Surface(shape = CircleShape, color = cardBg, border = BorderStroke(1.dp, borderColor)) {
-                            Text("${item.year}", fontFamily = ManropeFont, color = textPrimary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
-                        }
-                    }
+                    .fillMaxWidth()
+                    .height(270.dp)
+            ) {
+                if (posterModel != null) {
+                    AsyncImage(
+                        model = posterModel,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .alpha(if (isDark) 0.35f else 0.22f)
+                    )
                 }
-                Text(item.title, fontFamily = SyneFont, color = textPrimary, fontSize = 22.sp)
-                extra?.rating?.let {
-                    Text("★ $it  •  ${extra?.premiered ?: ""}", fontFamily = ManropeFont, color = Color(0xFFFBBF24), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                }
-                extra?.metaLine?.let {
-                    Text(it, fontFamily = ManropeFont, color = textMuted, fontSize = 12.sp)
-                }
-            }
-        }
-
-        // Synopsis
-        Surface(shape = RoundedCornerShape(18.dp), color = cardBg, border = BorderStroke(1.dp, borderColor)) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("SYNOPSIS", fontFamily = ManropeFont, color = textMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                Text(item.description ?: "No synopsis available yet for this title.", fontFamily = ManropeFont, color = textPrimary, fontSize = 13.sp, lineHeight = 19.sp)
-            }
-        }
-
-        // Season Progress
-        Surface(shape = RoundedCornerShape(18.dp), color = cardBg, border = BorderStroke(1.dp, borderColor)) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Season Progress", fontFamily = ManropeFont, color = textMuted, fontSize = 12.sp)
-                    Text("${item.seasonsWatched} of ${item.seasonsTotal} Seasons ($pct%)", fontFamily = ManropeFont, color = textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                }
-                LinearProgressIndicator(
-                    progress = { pct / 100f },
-                    modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape),
-                    color = cinemaRed,
-                    trackColor = if (isDark) Color(0x22FFFFFF) else Color(0x22000000)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    colors.bg.copy(alpha = 0.25f),
+                                    colors.bg.copy(alpha = 0.72f),
+                                    colors.bg
+                                )
+                            )
+                        )
                 )
-            }
-        }
 
-        // Quick Facts (Show Status, Language, IMDb)
-        if (extra?.showStatus != null || extra?.language != null || extra?.imdbId != null) {
-            Surface(shape = RoundedCornerShape(18.dp), color = cardBg, border = BorderStroke(1.dp, borderColor)) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    extra?.showStatus?.let {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Show Status", fontFamily = ManropeFont, color = textMuted, fontSize = 12.sp)
-                            Text(it, fontFamily = ManropeFont, color = textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                // Top overlay controls
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = colors.bg.copy(alpha = 0.6f),
+                        onClick = onBack
+                    ) {
+                        Box(modifier = Modifier.size(38.dp), contentAlignment = Alignment.Center) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.textPrimary, modifier = Modifier.size(20.dp))
                         }
                     }
-                    extra?.language?.let {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Language", fontFamily = ManropeFont, color = textMuted, fontSize = 12.sp)
-                            Text(it, fontFamily = ManropeFont, color = textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                    extra?.imdbId?.let { imdb ->
-                        OutlinedButton(
-                            onClick = {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.imdb.com/title/$imdb/")))
-                            },
-                            shape = CircleShape,
-                            border = BorderStroke(1.dp, Color(0xFFFBBF24)),
-                            modifier = Modifier.fillMaxWidth()
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = colors.bg.copy(alpha = 0.6f),
+                        onClick = onEdit
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text("View on IMDb ↗", fontFamily = ManropeFont, color = Color(0xFFFBBF24), fontWeight = FontWeight.SemiBold)
+                            Icon(Icons.Default.Edit, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(15.dp))
+                            Text("Edit", fontFamily = ManropeFont, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
-            }
-        }
 
-        // Top Cast & Actors
-        if (extra?.cast?.isNotEmpty() == true) {
-            Text("TOP CAST & ACTORS", fontFamily = ManropeFont, color = textMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                extra!!.cast.forEach { c ->
-                    Surface(shape = RoundedCornerShape(14.dp), color = cardBg, border = BorderStroke(1.dp, borderColor)) {
+                // Poster + title pinned cleanly at bottom of hero
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    AsyncImage(
+                        model = posterModel,
+                        contentDescription = item.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .width(110.dp)
+                            .aspectRatio(2f / 3f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(colors.surfaceAlt)
+                    )
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(bottom = 4.dp)
+                    ) {
+                        Text(
+                            item.title,
+                            fontFamily = ManropeFont,
+                            color = colors.textPrimary,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            lineHeight = 26.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val metaYear = item.year?.toString() ?: extra?.premiered?.take(4)
+                        val metaLine = listOfNotNull(metaYear, extra?.network, extra?.runtime?.let { "${it}m" }).joinToString(" · ")
+                        if (metaLine.isNotEmpty()) {
+                            Text(
+                                metaLine,
+                                fontFamily = ManropeFont,
+                                color = colors.textSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            AsyncImage(
-                                model = c.imageUrl,
-                                contentDescription = c.name,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.size(38.dp).clip(CircleShape).background(Color(0xFF1E1E24))
-                            )
-                            Column {
-                                Text(c.name, fontFamily = ManropeFont, color = textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                if (c.role.isNotBlank()) {
-                                    Text("as ${c.role}", fontFamily = ManropeFont, color = textMuted, fontSize = 11.sp)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(badgeColor))
+                                Text(item.status, fontFamily = ManropeFont, color = badgeColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                            extra?.rating?.let { rating ->
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Icon(Icons.Default.Star, contentDescription = null, tint = colors.warning, modifier = Modifier.size(13.dp))
+                                    Text("$rating", fontFamily = ManropeFont, color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
                     }
                 }
             }
-        }
 
-        // YouTube Trailer & Google Info Buttons
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            Button(
-                onClick = {
-                    val q = URLEncoder.encode("${item.title} official trailer", "UTF-8")
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=$q")))
-                },
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(containerColor = cinemaRed),
-                modifier = Modifier.weight(1f).height(46.dp)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("Trailer", fontFamily = ManropeFont, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            }
-            OutlinedButton(
-                onClick = {
-                    val q = URLEncoder.encode("${item.title} IMDb cast", "UTF-8")
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=$q")))
-                },
-                shape = CircleShape,
-                border = BorderStroke(1.dp, borderColor),
-                modifier = Modifier.weight(1f).height(46.dp)
-            ) {
-                Icon(Icons.Default.Search, contentDescription = null, tint = textPrimary, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("Google Info", fontFamily = ManropeFont, color = textPrimary, fontSize = 13.sp)
+                // Primary actions
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = {
+                            val q = URLEncoder.encode("${item.title} official trailer", "UTF-8")
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=$q")))
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.accent),
+                        modifier = Modifier.weight(1f).height(44.dp)
+                    ) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Trailer", fontFamily = ManropeFont, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = colors.surfaceAlt,
+                        border = BorderStroke(0.5.dp, colors.hairline),
+                        onClick = {
+                            val uri = if (extra?.imdbId != null) {
+                                "https://www.imdb.com/title/${extra!!.imdbId}/"
+                            } else {
+                                "https://www.google.com/search?q=" + URLEncoder.encode("${item.title} IMDb cast", "UTF-8")
+                            }
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri)))
+                        },
+                        modifier = Modifier.weight(1f).height(44.dp)
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                if (extra?.imdbId != null) Icons.AutoMirrored.Filled.OpenInNew else Icons.Default.Search,
+                                contentDescription = null,
+                                tint = colors.textPrimary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                if (extra?.imdbId != null) "IMDb" else "Search",
+                                fontFamily = ManropeFont,
+                                color = colors.textPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+
+                // Genres inline
+                if (extra?.genres?.isNotEmpty() == true) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        extra!!.genres.forEach { genre ->
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = colors.surfaceAlt
+                            ) {
+                                Text(
+                                    genre,
+                                    fontFamily = ManropeFont,
+                                    color = colors.textSecondary,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Progress section (flat, hairline separated)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Progress", fontFamily = ManropeFont, color = colors.textSecondary, fontSize = 13.sp)
+                        Text(
+                            "Season ${item.seasonsWatched} of ${item.seasonsTotal}  ·  $pct%",
+                            fontFamily = ManropeFont,
+                            color = colors.textPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    LinearProgressIndicator(
+                        progress = { pct / 100f },
+                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
+                        color = if (item.status == "Completed") colors.success else colors.accent,
+                        trackColor = colors.surfaceAlt
+                    )
+                }
+
+                HorizontalDivider(color = colors.hairline)
+
+                // Synopsis
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "Overview",
+                        fontFamily = ManropeFont,
+                        color = colors.textPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        item.description ?: "No overview added yet.",
+                        fontFamily = ManropeFont,
+                        color = colors.textSecondary,
+                        fontSize = 14.sp,
+                        lineHeight = 21.sp
+                    )
+                }
+
+                // Compact key/value metadata
+                if (extra?.showStatus != null || extra?.language != null) {
+                    HorizontalDivider(color = colors.hairline)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                        extra?.showStatus?.let {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("Status", fontFamily = ManropeFont, color = colors.textTertiary, fontSize = 11.sp)
+                                Text(it, fontFamily = ManropeFont, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                        extra?.language?.let {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("Language", fontFamily = ManropeFont, color = colors.textTertiary, fontSize = 11.sp)
+                                Text(it, fontFamily = ManropeFont, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+
+                // Horizontal cast strip
+                if (extra?.cast?.isNotEmpty() == true) {
+                    HorizontalDivider(color = colors.hairline)
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            "Cast",
+                            fontFamily = ManropeFont,
+                            color = colors.textPrimary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            extra!!.cast.forEach { c ->
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.width(74.dp)
+                                ) {
+                                    AsyncImage(
+                                        model = c.imageUrl,
+                                        contentDescription = c.name,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(62.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.surfaceAlt)
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        c.name,
+                                        fontFamily = ManropeFont,
+                                        color = colors.textPrimary,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (c.role.isNotBlank()) {
+                                        Text(
+                                            c.role,
+                                            fontFamily = ManropeFont,
+                                            color = colors.textTertiary,
+                                            fontSize = 10.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(20.dp))
             }
         }
-
-        Spacer(Modifier.height(24.dp))
     }
 }

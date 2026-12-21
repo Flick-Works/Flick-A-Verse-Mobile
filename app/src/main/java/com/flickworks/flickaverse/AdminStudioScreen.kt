@@ -12,14 +12,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -38,6 +39,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
@@ -62,8 +64,10 @@ fun AdminStudioScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val colors = appColors(isDark)
     val statuses = listOf("Plan to Watch", "Watching", "Completed", "On Hold", "Dropped")
 
+    var isEditMode by remember(initialEdit) { mutableStateOf(initialEdit != null) }
     var selectedEdit by remember { mutableStateOf(initialEdit) }
     var pickerQuery by remember { mutableStateOf("") }
     var title by remember { mutableStateOf(initialEdit?.title ?: "") }
@@ -73,9 +77,9 @@ fun AdminStudioScreen(
     var posterUrl by remember { mutableStateOf(initialEdit?.posterPath ?: "") }
     var desc by remember { mutableStateOf(initialEdit?.description ?: "") }
     var saving by remember { mutableStateOf(false) }
+    var fetchingPoster by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf("") }
 
-    // TVMaze Live Autocomplete state
     var suggestions by remember { mutableStateOf<List<TvMazeSuggestion>>(emptyList()) }
     var suppressSuggest by remember { mutableStateOf(false) }
 
@@ -160,358 +164,452 @@ fun AdminStudioScreen(
         err = ""
     }
 
-    val bg = if (isDark) Color(0xFF070709) else Color(0xFFF6F6F9)
-    val cardBg = if (isDark) Color(0x14FFFFFF) else Color.White
-    val borderColor = if (isDark) Color(0x28FFFFFF) else Color(0x1A000000)
-    val textPrimary = if (isDark) Color.White else Color(0xFF111115)
-    val textMuted = if (isDark) Color(0xFFA1A1AA) else Color(0xFF52525B)
-    val cinemaRed = Color(0xFFE50914)
-
     val quickMatches = remember(allSeries, pickerQuery) {
         val q = pickerQuery.trim().lowercase()
-        if (q.isEmpty()) emptyList() else allSeries.filter { it.title.lowercase().contains(q) }.take(5)
+        if (q.isEmpty()) emptyList() else allSeries.filter { it.title.lowercase().contains(q) }.take(6)
     }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(bg)
-            .windowInsetsPadding(WindowInsets.systemBars)
+            .background(colors.bg)
             .imePadding()
             .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 104.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 108.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        // Minimal Header
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = textPrimary)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
                 }
-                Column {
-                    Text("ADMIN STUDIO", fontFamily = ManropeFont, color = cinemaRed, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                    Text(if (selectedEdit != null) "Edit Series" else "Add Series", fontFamily = SyneFont, color = textPrimary, fontSize = 22.sp)
-                }
+                Text(
+                    text = if (selectedEdit != null) "Edit series" else "Add series",
+                    fontFamily = ManropeFont,
+                    color = colors.textPrimary,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
             if (selectedEdit != null) {
-                TextButton(onClick = { loadItem(null); suppressSuggest = false }) {
-                    Text("+ New", color = cinemaRed, fontFamily = ManropeFont, fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
-
-        var isEditMode by remember(initialEdit) { mutableStateOf(initialEdit != null) }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Button(
-                onClick = {
+                TextButton(onClick = {
                     isEditMode = false
                     loadItem(null)
                     suppressSuggest = false
-                },
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (!isEditMode) cinemaRed else cardBg,
-                    contentColor = if (!isEditMode) Color.White else textPrimary
-                ),
-                border = if (!isEditMode) null else BorderStroke(1.dp, borderColor),
-                modifier = Modifier.weight(1f).height(42.dp)
-            ) {
-                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Add New", fontFamily = ManropeFont, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            }
-            Button(
-                onClick = { isEditMode = true },
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isEditMode) cinemaRed else cardBg,
-                    contentColor = if (isEditMode) Color.White else textPrimary
-                ),
-                border = if (isEditMode) null else BorderStroke(1.dp, borderColor),
-                modifier = Modifier.weight(1f).height(42.dp)
-            ) {
-                Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Edit Existing", fontFamily = ManropeFont, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }) {
+                    Text("New", fontFamily = ManropeFont, color = colors.accent, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                }
             }
         }
 
-        // Quick Find & Edit search (only in Edit Existing mode)
-        if (isEditMode) {
-        Surface(shape = RoundedCornerShape(18.dp), color = cardBg, border = BorderStroke(1.dp, borderColor)) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = pickerQuery,
-                    onValueChange = { pickerQuery = it },
-                    label = { Text("Find & Edit existing series...", fontFamily = ManropeFont, fontSize = 12.sp) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                quickMatches.forEach { m ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                loadItem(m)
-                                pickerQuery = ""
+        // Single-track segmented control
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(colors.surfaceAlt)
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            listOf(false to "Add new", true to "Edit existing").forEach { (editTab, label) ->
+                val active = isEditMode == editTab
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (active) colors.surface else Color.Transparent,
+                    shadowElevation = if (active && !isDark) 1.dp else 0.dp,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable {
+                            isEditMode = editTab
+                            if (!editTab) {
+                                loadItem(null)
+                                suppressSuggest = false
                             }
-                            .padding(vertical = 8.dp, horizontal = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(vertical = 9.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(m.title, fontFamily = ManropeFont, color = textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        Text(m.status, fontFamily = ManropeFont, color = cinemaRed, fontSize = 11.sp)
+                        Icon(
+                            if (editTab) Icons.Default.Edit else Icons.Default.Add,
+                            contentDescription = null,
+                            tint = if (active) colors.textPrimary else colors.textTertiary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            label,
+                            fontFamily = ManropeFont,
+                            color = if (active) colors.textPrimary else colors.textSecondary,
+                            fontSize = 13.sp,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
+                        )
                     }
                 }
             }
         }
+
+        // Quick find list (Edit Existing mode)
+        if (isEditMode) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(
+                    value = pickerQuery,
+                    onValueChange = { pickerQuery = it },
+                    placeholder = { Text("Search your library to edit...", fontFamily = ManropeFont, fontSize = 13.sp, color = colors.textTertiary) },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = colors.textTertiary, modifier = Modifier.size(18.dp)) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (quickMatches.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(colors.surface)
+                    ) {
+                        quickMatches.forEachIndexed { idx, m ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        loadItem(m)
+                                        pickerQuery = ""
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(m.title, fontFamily = ManropeFont, color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                Text(m.status, fontFamily = ManropeFont, color = statusColor(m.status, colors), fontSize = 12.sp)
+                            }
+                            if (idx < quickMatches.lastIndex) {
+                                HorizontalDivider(color = colors.hairline)
+                            }
+                        }
+                    }
+                }
+            }
+            HorizontalDivider(color = colors.hairline)
         }
 
-        // Main Form Card
-        Surface(shape = RoundedCornerShape(22.dp), color = cardBg, border = BorderStroke(1.dp, borderColor)) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (err.isNotEmpty()) Text(err, color = Color(0xFFEF4444), fontFamily = ManropeFont, fontSize = 12.sp)
+        if (err.isNotEmpty()) {
+            Text(err, color = colors.danger, fontFamily = ManropeFont, fontSize = 13.sp)
+        }
 
+        // Poster + Title row (directly on canvas — no outer box clutter)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(86.dp)
+                    .aspectRatio(2f / 3f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(colors.surfaceAlt)
+                    .clickable { galleryLauncher.launch("image/*") },
+                contentAlignment = Alignment.Center
+            ) {
+                if (posterUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = decodePosterModel(posterUrl),
+                        contentDescription = "Poster preview",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Icon(Icons.Default.Image, contentDescription = "Upload poster", tint = colors.textTertiary, modifier = Modifier.size(26.dp))
+                }
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 OutlinedTextField(
                     value = title,
                     onValueChange = {
                         suppressSuggest = false
                         title = it
                     },
-                    label = { Text("Series Name (auto-searches TVMaze)", fontFamily = ManropeFont) },
+                    label = { Text("Title", fontFamily = ManropeFont, fontSize = 12.sp) },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
-
-                // TVMaze Autocomplete Suggestions
-                if (suggestions.isNotEmpty()) {
-                    Surface(shape = RoundedCornerShape(14.dp), color = if (isDark) Color(0xFF1A181E) else Color(0xFFF0F0F5), border = BorderStroke(1.dp, borderColor)) {
-                        Column(modifier = Modifier.padding(6.dp)) {
-                            suggestions.forEach { sg ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            suppressSuggest = true
-                                            title = sg.title
-                                            if (sg.poster != null) posterUrl = sg.poster
-                                            if (sg.summary.isNotBlank()) desc = sg.summary
-                                            suggestions = emptyList()
-                                            scope.launch {
-                                                val seasonsCount = withContext(Dispatchers.IO) {
-                                                    try {
-                                                        val conn = URL("https://api.tvmaze.com/shows/${sg.id}/seasons").openConnection() as HttpURLConnection
-                                                        if (conn.responseCode in 200..299) {
-                                                            JSONArray(conn.inputStream.bufferedReader().readText()).length()
-                                                        } else 0
-                                                    } catch (_: Exception) { 0 }
-                                                }
-                                                if (seasonsCount > 0) total = seasonsCount.toString()
-                                            }
-                                        }
-                                        .padding(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    AsyncImage(
-                                        model = sg.poster,
-                                        contentDescription = sg.title,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.size(width = 34.dp, height = 48.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF27272A))
-                                    )
-                                    Column {
-                                        Text(sg.title, fontFamily = ManropeFont, color = textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                        if (sg.year.isNotBlank()) {
-                                            Text(sg.year, fontFamily = ManropeFont, color = textMuted, fontSize = 11.sp)
-                                        }
-                                    }
-                                }
-                            }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = colors.surfaceAlt,
+                        border = BorderStroke(0.5.dp, colors.hairline),
+                        onClick = { galleryLauncher.launch("image/*") },
+                        modifier = Modifier.weight(1f).height(38.dp)
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.Upload, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Upload", fontFamily = ManropeFont, color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = total,
-                        onValueChange = { total = it },
-                        label = { Text("Total Seasons", fontFamily = ManropeFont) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = watched,
-                        onValueChange = { watched = it },
-                        label = { Text("Watched", fontFamily = ManropeFont) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                Text("Status", fontFamily = ManropeFont, color = textMuted, fontSize = 12.sp)
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    statuses.forEach { st ->
-                        val sel = status == st
-                        FilterChip(
-                            selected = sel,
-                            onClick = { status = st },
-                            label = { Text(st, fontFamily = ManropeFont, fontSize = 12.sp) },
-                            shape = CircleShape,
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = cinemaRed,
-                                selectedLabelColor = Color.White
-                            )
-                        )
-                    }
-                }
-
-                // Poster URL + Upload from Gallery
-                OutlinedTextField(
-                    value = if (posterUrl.startsWith("data:image")) "(Uploaded image ready)" else posterUrl,
-                    onValueChange = { posterUrl = it },
-                    label = { Text("Poster URL (or upload below)", fontFamily = ManropeFont) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedButton(
-                        onClick = { galleryLauncher.launch("image/*") },
-                        shape = CircleShape,
-                        border = BorderStroke(1.dp, cinemaRed),
-                        modifier = Modifier.weight(1f).height(44.dp)
-                    ) {
-                        Icon(Icons.Default.Upload, contentDescription = null, tint = cinemaRed, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Upload", fontFamily = ManropeFont, color = cinemaRed, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                    OutlinedButton(
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = colors.surfaceAlt,
+                        border = BorderStroke(0.5.dp, colors.hairline),
                         onClick = {
                             val q = title.trim()
-                            if (q.isBlank()) return@OutlinedButton
+                            if (q.isBlank() || fetchingPoster) return@Surface
+                            fetchingPoster = true
                             scope.launch {
                                 try {
-                                    val json = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                        val conn = java.net.URL("https://api.tvmaze.com/singlesearch/shows?q=${Uri.encode(q)}").openConnection() as java.net.HttpURLConnection
+                                    val json = withContext(Dispatchers.IO) {
+                                        val conn = URL("https://api.tvmaze.com/singlesearch/shows?q=${Uri.encode(q)}").openConnection() as HttpURLConnection
                                         conn.connectTimeout = 6000
                                         conn.readTimeout = 6000
                                         conn.inputStream.bufferedReader().readText()
                                     }
-                                    val obj = org.json.JSONObject(json)
+                                    val obj = JSONObject(json)
                                     val imgObj = obj.optJSONObject("image")
                                     val fetchedPoster = imgObj?.optString("original")?.takeIf { it.isNotBlank() }
                                         ?: imgObj?.optString("medium")?.takeIf { it.isNotBlank() }
                                     if (fetchedPoster != null) {
                                         posterUrl = fetchedPoster
+                                        err = ""
+                                    } else {
+                                        err = "No poster found on TVMaze."
                                     }
                                 } catch (_: Exception) {
+                                    err = "Could not reach TVMaze."
+                                } finally {
+                                    fetchingPoster = false
                                 }
                             }
                         },
-                        shape = CircleShape,
-                        border = BorderStroke(1.dp, borderColor),
-                        modifier = Modifier.weight(1f).height(44.dp)
+                        modifier = Modifier.weight(1f).height(38.dp)
                     ) {
-                        Text("Fetch TVMaze", fontFamily = ManropeFont, color = textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                if (fetchingPoster) "Fetching..." else "TVMaze",
+                                fontFamily = ManropeFont,
+                                color = colors.textPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
-                    if (posterUrl.isNotBlank()) {
+                }
+            }
+        }
+
+        // TVMaze Autocomplete Dropdown
+        if (suggestions.isNotEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(colors.surface)
+            ) {
+                suggestions.forEachIndexed { idx, sg ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                suppressSuggest = true
+                                title = sg.title
+                                if (sg.poster != null) posterUrl = sg.poster
+                                if (sg.summary.isNotBlank()) desc = sg.summary
+                                suggestions = emptyList()
+                                scope.launch {
+                                    val seasonsCount = withContext(Dispatchers.IO) {
+                                        try {
+                                            val conn = URL("https://api.tvmaze.com/shows/${sg.id}/seasons").openConnection() as HttpURLConnection
+                                            if (conn.responseCode in 200..299) {
+                                                JSONArray(conn.inputStream.bufferedReader().readText()).length()
+                                            } else 0
+                                        } catch (_: Exception) { 0 }
+                                    }
+                                    if (seasonsCount > 0) total = seasonsCount.toString()
+                                }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
                         AsyncImage(
-                            model = decodePosterModel(posterUrl),
-                            contentDescription = "Preview",
+                            model = sg.poster,
+                            contentDescription = sg.title,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.size(width = 40.dp, height = 56.dp).clip(RoundedCornerShape(8.dp))
+                            modifier = Modifier
+                                .size(width = 34.dp, height = 48.dp)
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(colors.surfaceAlt)
+                        )
+                        Column {
+                            Text(sg.title, fontFamily = ManropeFont, color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            if (sg.year.isNotBlank()) {
+                                Text(sg.year, fontFamily = ManropeFont, color = colors.textTertiary, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                    if (idx < suggestions.lastIndex) {
+                        HorizontalDivider(color = colors.hairline)
+                    }
+                }
+            }
+        }
+
+        // Seasons row
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedTextField(
+                value = total,
+                onValueChange = { total = it.filter { ch -> ch.isDigit() } },
+                label = { Text("Total seasons", fontFamily = ManropeFont, fontSize = 12.sp) },
+                singleLine = true,
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.weight(1f)
+            )
+            OutlinedTextField(
+                value = watched,
+                onValueChange = { watched = it.filter { ch -> ch.isDigit() } },
+                label = { Text("Watched", fontFamily = ManropeFont, fontSize = 12.sp) },
+                singleLine = true,
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        // Status chips
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Status", fontFamily = ManropeFont, color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                statuses.forEach { st ->
+                    val sel = status == st
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (sel) colors.accent else colors.surfaceAlt,
+                        border = if (sel) null else BorderStroke(0.5.dp, colors.hairline),
+                        modifier = Modifier.clickable { status = st }
+                    ) {
+                        Text(
+                            st,
+                            fontFamily = ManropeFont,
+                            color = if (sel) Color.White else colors.textSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                         )
                     }
                 }
+            }
+        }
 
-                OutlinedTextField(
-                    value = desc,
-                    onValueChange = { desc = it },
-                    label = { Text("Synopsis / Notes", fontFamily = ManropeFont) },
-                    maxLines = 4,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
+        // Poster URL (optional manual link)
+        OutlinedTextField(
+            value = if (posterUrl.startsWith("data:image")) "Uploaded image ready" else posterUrl,
+            onValueChange = { posterUrl = it },
+            label = { Text("Poster URL (optional)", fontFamily = ManropeFont, fontSize = 12.sp) },
+            singleLine = true,
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
 
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    if (selectedEdit != null) {
-                        OutlinedButton(
-                            onClick = {
-                                scope.launch {
-                                    saving = true
-                                    try {
-                                        FirebaseRepo.deleteSeries(selectedEdit!!.docId)
-                                        onSaved()
-                                    } catch (e: Exception) {
-                                        err = e.message ?: "Delete failed"
-                                        saving = false
-                                    }
-                                }
-                            },
-                            enabled = !saving,
-                            shape = CircleShape,
-                            border = BorderStroke(1.dp, Color(0xFFEF4444)),
-                            modifier = Modifier.height(48.dp)
-                        ) {
-                            Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color(0xFFEF4444))
+        // Notes / overview
+        OutlinedTextField(
+            value = desc,
+            onValueChange = { desc = it },
+            label = { Text("Notes / overview", fontFamily = ManropeFont, fontSize = 12.sp) },
+            minLines = 3,
+            maxLines = 5,
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        // Actions
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            if (selectedEdit != null) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = colors.danger.copy(alpha = 0.12f),
+                    onClick = {
+                        if (saving) return@Surface
+                        scope.launch {
+                            saving = true
+                            try {
+                                FirebaseRepo.deleteSeries(selectedEdit!!.docId)
+                                onSaved()
+                            } catch (e: Exception) {
+                                err = e.message ?: "Delete failed"
+                                saving = false
+                            }
                         }
-                    }
-
-                    Button(
-                        onClick = {
-                            if (title.isBlank()) {
-                                err = "Series name is required."
-                                return@Button
-                            }
-                            val t = total.toIntOrNull() ?: 0
-                            val w = watched.toIntOrNull() ?: 0
-                            if (t > 0 && w > t) {
-                                err = "Watched cannot exceed total seasons."
-                                return@Button
-                            }
-                            val finalStatus = if (t > 0 && w == t) "Completed" else status
-                            scope.launch {
-                                saving = true
-                                try {
-                                    FirebaseRepo.saveSeries(
-                                        docId = selectedEdit?.docId,
-                                        ownerEmail = ownerEmail,
-                                        title = title.trim(),
-                                        seasonsTotal = t,
-                                        seasonsWatched = w,
-                                        status = finalStatus,
-                                        description = desc.trim().ifEmpty { null },
-                                        posterPath = posterUrl.trim().ifEmpty { null }
-                                    )
-                                    onSaved()
-                                } catch (e: Exception) {
-                                    err = e.message ?: "Save failed"
-                                    saving = false
-                                }
-                            }
-                        },
-                        enabled = !saving,
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(containerColor = cinemaRed),
-                        modifier = Modifier.weight(1f).height(48.dp)
-                    ) {
-                        Text(if (saving) "Saving..." else if (selectedEdit != null) "Save Changes" else "Add Series", fontFamily = ManropeFont, color = Color.White, fontWeight = FontWeight.SemiBold)
+                    },
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.Delete, contentDescription = "Delete series", tint = colors.danger, modifier = Modifier.size(20.dp))
                     }
                 }
+            }
+
+            Button(
+                onClick = {
+                    if (title.isBlank()) {
+                        err = "Enter a series title."
+                        return@Button
+                    }
+                    val t = total.toIntOrNull() ?: 0
+                    val w = watched.toIntOrNull() ?: 0
+                    if (t > 0 && w > t) {
+                        err = "Watched cannot exceed total seasons."
+                        return@Button
+                    }
+                    val finalStatus = if (t > 0 && w == t) "Completed" else status
+                    scope.launch {
+                        saving = true
+                        try {
+                            FirebaseRepo.saveSeries(
+                                docId = selectedEdit?.docId,
+                                ownerEmail = ownerEmail,
+                                title = title.trim(),
+                                seasonsTotal = t,
+                                seasonsWatched = w,
+                                status = finalStatus,
+                                description = desc.trim().ifEmpty { null },
+                                posterPath = posterUrl.trim().ifEmpty { null }
+                            )
+                            onSaved()
+                        } catch (e: Exception) {
+                            err = e.message ?: "Save failed"
+                            saving = false
+                        }
+                    }
+                },
+                enabled = !saving,
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = colors.accent),
+                modifier = Modifier.weight(1f).height(48.dp)
+            ) {
+                Text(
+                    if (saving) "Saving..." else if (selectedEdit != null) "Save changes" else "Add to library",
+                    fontFamily = ManropeFont,
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
         }
     }
