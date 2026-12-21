@@ -1,0 +1,20 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Minimal geometric F monogram centered inside Android 12+ safe zone -->
+    <!-- Vertical off-white stem with subtle play-triangle notch cutout -->
+    <path
+        android:fillColor="#F3F3F5"
+        android:fillType="evenOdd"
+        android:pathData="M34,28 L44.5,28 L44.5,79 L34,79 Z M38.5,53.5 L38.5,63.5 L44.5,58.5 Z" />
+    <!-- Top horizontal bar in cinema crimson -->
+    <path
+        android:fillColor="#E50914"
+        android:pathData="M47.5,28 L75,28 L75,38.5 L47.5,38.5 Z" />
+    <!-- Lower horizontal bar in crisp off-white -->
+    <path
+        android:fillColor="#F3F3F5"
+        android:pathData="M47.5,43 L66.5,43 L66.5,53.5 L47.5,53.5 Z" />
+</vector>

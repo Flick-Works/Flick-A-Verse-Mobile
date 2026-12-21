@@ -1,9 +1,16 @@
 package com.flickworks.flickaverse
 
+import android.animation.AnimatorSet
+import android.animation.ObjectAnimator
 import android.app.Activity
 import android.content.Context
 import android.os.Bundle
 import android.util.Base64
+import android.view.View
+import android.view.animation.AccelerateInterpolator
+import android.view.animation.DecelerateInterpolator
+import androidx.core.animation.doOnEnd
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -93,7 +100,54 @@ internal fun decodePosterModel(posterPath: String?): Any? {
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
+
+        // Twitter / X style single seamless exit animation (zero double-splash)
+        splashScreen.setOnExitAnimationListener { splashView ->
+            val icon = splashView.iconView
+            val root = splashView.view
+
+            val shrinkX = ObjectAnimator.ofFloat(icon, View.SCALE_X, 1f, 0.82f).apply {
+                duration = 140L
+                interpolator = DecelerateInterpolator()
+            }
+            val shrinkY = ObjectAnimator.ofFloat(icon, View.SCALE_Y, 1f, 0.82f).apply {
+                duration = 140L
+                interpolator = DecelerateInterpolator()
+            }
+
+            val zoomX = ObjectAnimator.ofFloat(icon, View.SCALE_X, 0.82f, 10f).apply {
+                duration = 320L
+                interpolator = AccelerateInterpolator()
+            }
+            val zoomY = ObjectAnimator.ofFloat(icon, View.SCALE_Y, 0.82f, 10f).apply {
+                duration = 320L
+                interpolator = AccelerateInterpolator()
+            }
+            val iconFade = ObjectAnimator.ofFloat(icon, View.ALPHA, 1f, 0f).apply {
+                duration = 220L
+                startDelay = 80L
+            }
+            val bgFade = ObjectAnimator.ofFloat(root, View.ALPHA, 1f, 0f).apply {
+                duration = 240L
+                startDelay = 80L
+            }
+
+            val shrinkSet = AnimatorSet().apply {
+                playTogether(shrinkX, shrinkY)
+                startDelay = 100L
+            }
+            val expandSet = AnimatorSet().apply {
+                playTogether(zoomX, zoomY, iconFade, bgFade)
+            }
+            AnimatorSet().apply {
+                playSequentially(shrinkSet, expandSet)
+                doOnEnd { splashView.remove() }
+                start()
+            }
+        }
+
         enableEdgeToEdge()
         setContent {
             FlickAVerseRoot()
@@ -222,7 +276,6 @@ fun FlickAVerseHome(
     var friendSeriesList by remember { mutableStateOf<List<SeriesItem>>(emptyList()) }
     var drawerFriendId by remember { mutableStateOf("") }
     var drawerFriendError by remember { mutableStateOf("") }
-    var showSplash by remember { mutableStateOf(true) }
     var pendingApprovals by remember { mutableIntStateOf(0) }
     var editingItem by remember { mutableStateOf<SeriesItem?>(null) }
     var showSettings by remember { mutableStateOf(false) }
@@ -230,92 +283,6 @@ fun FlickAVerseHome(
     var bottomTab by remember { mutableIntStateOf(0) }
 
     val colors = appColors(isDark)
-
-    LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(1150)
-        showSplash = false
-    }
-
-    if (showSplash) {
-        val logoScale = remember { Animatable(0.82f) }
-        val logoAlpha = remember { Animatable(0f) }
-        val titleOffsetY = remember { Animatable(18f) }
-        val titleAlpha = remember { Animatable(0f) }
-        val lineProgress = remember { Animatable(0f) }
-        LaunchedEffect(Unit) {
-            scope.launch {
-                logoScale.animateTo(1f, animationSpec = tween(560, easing = FastOutSlowInEasing))
-            }
-            scope.launch {
-                logoAlpha.animateTo(1f, animationSpec = tween(420, easing = FastOutSlowInEasing))
-            }
-            kotlinx.coroutines.delay(180)
-            scope.launch {
-                titleOffsetY.animateTo(0f, animationSpec = tween(420, easing = FastOutSlowInEasing))
-            }
-            scope.launch {
-                titleAlpha.animateTo(1f, animationSpec = tween(380, easing = FastOutSlowInEasing))
-            }
-            lineProgress.animateTo(1f, animationSpec = tween(520, easing = FastOutSlowInEasing))
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(colors.bg),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.flick_logo),
-                    contentDescription = "Flick-A-Verse",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(96.dp)
-                        .graphicsLayer {
-                            scaleX = logoScale.value
-                            scaleY = logoScale.value
-                            alpha = logoAlpha.value
-                        }
-                        .clip(RoundedCornerShape(24.dp))
-                )
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.graphicsLayer {
-                        translationY = titleOffsetY.value
-                        alpha = titleAlpha.value
-                    }
-                ) {
-                    Text(
-                        "Flick-A-Verse",
-                        fontFamily = ManropeFont,
-                        color = colors.textPrimary,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 0.2.sp
-                    )
-                    Box(
-                        modifier = Modifier
-                            .width(44.dp)
-                            .height(2.5.dp)
-                            .clip(CircleShape)
-                            .background(colors.hairline)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .fillMaxWidth(lineProgress.value)
-                                .background(colors.accent)
-                        )
-                    }
-                }
-            }
-        }
-        return
-    }
 
     BackHandler {
         when {
