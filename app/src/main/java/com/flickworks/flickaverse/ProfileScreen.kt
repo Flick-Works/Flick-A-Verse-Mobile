@@ -275,7 +275,7 @@ fun ProfileScreen(
                         .clip(CircleShape)
                         .background(colors.surfaceAlt)
                         .border(1.dp, if (isEditing) colors.accent else colors.hairline, CircleShape)
-                        .clickable(enabled = !isReadOnly) { imagePicker.launch("image/*") },
+                        .clickable(enabled = !isReadOnly && isEditing) { imagePicker.launch("image/*") },
                     contentAlignment = Alignment.Center
                 ) {
                     val photoToShow = if (isEditing) editPhoto else profile.photoUrl
@@ -388,11 +388,10 @@ fun ProfileScreen(
                 } else if (!isReadOnly) {
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        "Add a bio",
+                        "No bio yet",
                         fontFamily = ManropeFont,
                         color = colors.textTertiary,
-                        fontSize = 13.sp,
-                        modifier = Modifier.clickable { isEditing = true }
+                        fontSize = 13.sp
                     )
                 }
             }

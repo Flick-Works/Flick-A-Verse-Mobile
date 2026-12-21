@@ -377,6 +377,8 @@ fun FlickAVerseHome(
             adminEmail = userEmail,
             onPendingCountChanged = { pendingApprovals = it },
             onInspectUser = { email ->
+                searchQuery = ""
+                activeStatus = "All"
                 inspectingUserEmail = email
                 showSuperAdmin = false
             },
@@ -608,6 +610,8 @@ fun FlickAVerseHome(
                     ) {
                         if (inspectingUserEmail != null) {
                             IconButton(onClick = {
+                                searchQuery = ""
+                                activeStatus = "All"
                                 inspectingUserEmail = null
                                 showSuperAdmin = true
                             }) {
