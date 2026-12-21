@@ -30,6 +30,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -279,7 +280,7 @@ fun ProfileScreen(
 
         // Posts / Series Grid
         if (seriesList.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Text("No series posted yet.", fontFamily = ManropeFont, color = textMuted)
             }
         } else {
@@ -288,7 +289,7 @@ fun ProfileScreen(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.weight(1f).fillMaxWidth()
             ) {
                 items(seriesList, key = { it.docId.ifBlank { it.title } }) { item ->
                     Box(
@@ -311,6 +312,73 @@ fun ProfileScreen(
                             }
                         }
                     }
+                }
+            }
+        }
+
+        MadeByFlickFooter(
+            cardColor = cardColor,
+            borderColor = borderColor,
+            textPrimary = textPrimary,
+            textMuted = textMuted
+        )
+    }
+}
+
+@Composable
+private fun MadeByFlickFooter(
+    cardColor: Color,
+    borderColor: Color,
+    textPrimary: Color,
+    textMuted: Color
+) {
+    val uriHandler = LocalUriHandler.current
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(cardColor)
+            .border(1.dp, borderColor, RoundedCornerShape(14.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = "Made by Flick",
+            fontFamily = SyneFont,
+            color = textPrimary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            listOf(
+                "GitHub" to "https://github.com/Flick-Works",
+                "Instagram" to "https://instagram.com/Vansh._.patel31",
+                "X" to "https://x.com/FlickForReal69"
+            ).forEach { (label, url) ->
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color.Transparent,
+                    border = BorderStroke(1.dp, borderColor),
+                    modifier = Modifier.clickable {
+                        try {
+                            uriHandler.openUri(url)
+                        } catch (_: Exception) { }
+                    }
+                ) {
+                    Text(
+                        text = label,
+                        fontFamily = ManropeFont,
+                        color = textMuted,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
                 }
             }
         }
