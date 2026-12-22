@@ -80,6 +80,56 @@ fun statusColor(status: String, colors: AppColors): Color = when (status) {
 }
 
 /**
+ * Reusable 5-column non-sequential season toggle grid for Reality Shows.
+ */
+@Composable
+fun SeasonChecklistGrid(
+    seasonNumbers: List<Int>,
+    watchedSeasons: List<Int>,
+    colors: AppColors,
+    enabled: Boolean,
+    onToggle: (Int) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        seasonNumbers.chunked(5).forEach { rowNums ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                rowNums.forEach { num ->
+                    val isWatched = watchedSeasons.contains(num)
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (isWatched) colors.success.copy(alpha = 0.18f) else colors.surfaceAlt,
+                        border = BorderStroke(
+                            if (isWatched) 1.dp else 0.5.dp,
+                            if (isWatched) colors.success.copy(alpha = 0.72f) else colors.hairline
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(38.dp)
+                            .clickable(enabled = enabled) { onToggle(num) }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "S$num",
+                                fontFamily = ManropeFont,
+                                color = if (isWatched) colors.success else colors.textSecondary,
+                                fontSize = 12.sp,
+                                fontWeight = if (isWatched) FontWeight.Bold else FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+                repeat(5 - rowNums.size) {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+/**
  * Clean, understated creator credits block — placed inside Settings
  * rather than crowding the user's personal Profile screen.
  */

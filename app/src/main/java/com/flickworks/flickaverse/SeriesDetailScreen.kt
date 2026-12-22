@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -62,14 +63,21 @@ private data class TvMazeInfo(
 fun SeriesDetailScreen(
     item: SeriesItem,
     isDark: Boolean,
+    ownerEmail: String = "",
+    canEdit: Boolean = true,
+    onSeasonToggled: ((SeriesItem) -> Unit)? = null,
     onEdit: () -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val colors = appColors(isDark)
-    var extra by remember(item.id) { mutableStateOf<TvMazeInfo?>(null) }
+    var currentItem by remember(item.docId, item.id) { mutableStateOf(item) }
+    var togglingSeason by remember { mutableStateOf(false) }
+    var toggleError by remember { mutableStateOf("") }
+    var extra by remember(currentItem.id) { mutableStateOf<TvMazeInfo?>(null) }
 
-    LaunchedEffect(item.title) {
+    LaunchedEffect(currentItem.title) {
         extra = withContext(Dispatchers.IO) {
             try {
                 val q = URLEncoder.encode(item.title, "UTF-8")
@@ -125,16 +133,16 @@ fun SeriesDetailScreen(
         }
     }
 
-    val pct = if (item.seasonsTotal > 0) ((item.seasonsWatched * 100f) / item.seasonsTotal).toInt().coerceIn(0, 100) else 0
-    var progressStarted by remember(item.id) { mutableStateOf(false) }
-    LaunchedEffect(item.id) { progressStarted = true }
+    val pct = if (currentItem.seasonsTotal > 0) ((currentItem.seasonsWatched * 100f) / currentItem.seasonsTotal).toInt().coerceIn(0, 100) else 0
+    var progressStarted by remember(currentItem.id) { mutableStateOf(false) }
+    LaunchedEffect(currentItem.id) { progressStarted = true }
     val animatedProgress by animateFloatAsState(
         targetValue = if (progressStarted) pct / 100f else 0f,
         animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
         label = "detailProgress"
     )
-    val posterModel = decodePosterModel(item.posterPath)
-    val badgeColor = statusColor(item.status, colors)
+    val posterModel = decodePosterModel(currentItem.posterPath)
+    val badgeColor = statusColor(currentItem.status, colors)
 
     Box(
         modifier = Modifier
@@ -262,7 +270,7 @@ fun SeriesDetailScreen(
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(badgeColor))
-                                Text(item.status, fontFamily = ManropeFont, color = badgeColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text(currentItem.status, fontFamily = ManropeFont, color = badgeColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             }
                             extra?.rating?.let { rating ->
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -360,11 +368,20 @@ fun SeriesDetailScreen(
                 }
 
                 // Progress section (flat, hairline separated)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Progress", fontFamily = ManropeFont, color = colors.textSecondary, fontSize = 13.sp)
                         Text(
-                            "Season ${item.seasonsWatched} of ${item.seasonsTotal}  ·  $pct%",
+                            if (currentItem.category == "reality") "Watched seasons" else "Progress",
+                            fontFamily = ManropeFont,
+                            color = colors.textSecondary,
+                            fontSize = 13.sp
+                        )
+                        Text(
+                            if (currentItem.seasonsTotal > 0) {
+                                "${currentItem.seasonsWatched} of ${currentItem.seasonsTotal}  ·  $pct%"
+                            } else {
+                                "${currentItem.seasonsWatched} watched"
+                            },
                             fontFamily = ManropeFont,
                             color = colors.textPrimary,
                             fontSize = 13.sp,
@@ -374,9 +391,96 @@ fun SeriesDetailScreen(
                     LinearProgressIndicator(
                         progress = { animatedProgress },
                         modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
-                        color = if (item.status == "Completed") colors.success else colors.accent,
+                        color = if (currentItem.status == "Completed") colors.success else colors.accent,
                         trackColor = colors.surfaceAlt
                     )
+
+                    if (currentItem.category == "reality") {
+                        val watchedList = normalizeWatchedSeasons(currentItem.watchedSeasons)
+                        val maxN = maxOf(
+                            currentItem.seasonsTotal,
+                            watchedList.maxOrNull() ?: 0
+                        )
+                        val seasonNums = (1..maxN).toList()
+                        val allowToggle = canEdit && currentItem.docId.isNotBlank() && (currentItem.ownerEmail.isNotBlank() || ownerEmail.isNotBlank())
+                        Text(
+                            text = buildString {
+                                if (watchedList.isNotEmpty()) {
+                                    append("Watched: ")
+                                    append(watchedList.joinToString(", ") { "S$it" })
+                                } else {
+                                    append("No seasons marked yet")
+                                }
+                                if (allowToggle) append("  ·  Tap to toggle")
+                            },
+                            fontFamily = ManropeFont,
+                            color = colors.textTertiary,
+                            fontSize = 12.sp
+                        )
+                        if (toggleError.isNotEmpty()) {
+                            Text(
+                                toggleError,
+                                fontFamily = ManropeFont,
+                                color = colors.danger,
+                                fontSize = 12.sp
+                            )
+                        }
+                        if (seasonNums.isNotEmpty()) {
+                            SeasonChecklistGrid(
+                                seasonNumbers = seasonNums,
+                                watchedSeasons = watchedList,
+                                colors = colors,
+                                enabled = allowToggle && !togglingSeason,
+                                onToggle = { seasonNum ->
+                                    val prev = currentItem
+                                    val nextList = if (watchedList.contains(seasonNum)) {
+                                        watchedList.filterNot { it == seasonNum }
+                                    } else {
+                                        (watchedList + seasonNum).sorted()
+                                    }
+                                    val nextCount = nextList.size
+                                    val nextStatus = when {
+                                        prev.seasonsTotal > 0 && nextCount >= prev.seasonsTotal -> "Completed"
+                                        nextCount == 0 && prev.status == "Completed" -> "Plan to Watch"
+                                        nextCount > 0 && (prev.status == "Plan to Watch" || prev.status == "Completed") -> "Watching"
+                                        else -> prev.status
+                                    }
+                                    val updated = prev.copy(
+                                        category = "reality",
+                                        watchedSeasons = nextList,
+                                        seasonsWatched = nextCount,
+                                        status = nextStatus
+                                    )
+                                    toggleError = ""
+                                    togglingSeason = true
+                                    currentItem = updated
+                                    onSeasonToggled?.invoke(updated)
+                                    scope.launch {
+                                        try {
+                                            FirebaseRepo.saveSeries(
+                                                docId = prev.docId,
+                                                ownerEmail = prev.ownerEmail.ifBlank { ownerEmail },
+                                                title = updated.title,
+                                                seasonsTotal = updated.seasonsTotal,
+                                                seasonsWatched = nextCount,
+                                                status = nextStatus,
+                                                description = updated.description,
+                                                posterPath = updated.posterPath,
+                                                category = "reality",
+                                                watchedSeasons = nextList
+                                            )
+                                        } catch (e: Exception) {
+                                            currentItem = prev
+                                            onSeasonToggled?.invoke(prev)
+                                            toggleError = e.message ?: "Failed to update season"
+                                        } finally {
+                                            togglingSeason = false
+                                        }
+                                    }
+                                }
+                            )
+                        }
+                    }
                 }
 
                 HorizontalDivider(color = colors.hairline)

@@ -14,8 +14,22 @@ data class SeriesItem(
     val status: String,
     val description: String?,
     val posterPath: String?,
-    val docId: String = ""
+    val docId: String = "",
+    val ownerEmail: String = "",
+    val category: String = "series",
+    val watchedSeasons: List<Int> = emptyList()
 )
+
+fun normalizeWatchedSeasons(raw: List<*>?): List<Int> {
+    if (raw == null) return emptyList()
+    return raw.mapNotNull {
+        when (it) {
+            is Number -> it.toInt()
+            is String -> it.trim().toIntOrNull()
+            else -> null
+        }
+    }.filter { it in 1..255 }.distinct().sorted()
+}
 
 data class AppUser(
     val id: Int,
@@ -116,17 +130,23 @@ object FirebaseRepo {
             .get()
             .await()
         return snap.documents.mapNotNull { d ->
+            val category = if (d.getString("category") == "reality") "reality" else "series"
+            val watchedSeasons = normalizeWatchedSeasons(d.get("watched_seasons") as? List<*>)
+            val rawWatched = d.getLong("seasons_watched")?.toInt() ?: 0
             SeriesItem(
                 id = d.id.hashCode(),
                 userId = 0,
                 title = d.getString("title") ?: "",
                 year = d.getLong("year")?.toInt(),
                 seasonsTotal = d.getLong("seasons_total")?.toInt() ?: 0,
-                seasonsWatched = d.getLong("seasons_watched")?.toInt() ?: 0,
+                seasonsWatched = if (category == "reality" && watchedSeasons.isNotEmpty()) watchedSeasons.size else rawWatched,
                 status = d.getString("status") ?: "Plan to Watch",
                 description = d.getString("description"),
                 posterPath = d.getString("poster_path"),
-                docId = d.id
+                docId = d.id,
+                ownerEmail = d.getString("owner_email")?.trim()?.lowercase() ?: clean,
+                category = category,
+                watchedSeasons = watchedSeasons
             )
         }.sortedByDescending { it.title }
     }
@@ -139,16 +159,23 @@ object FirebaseRepo {
         seasonsWatched: Int,
         status: String,
         description: String?,
-        posterPath: String?
+        posterPath: String?,
+        category: String = "series",
+        watchedSeasons: List<Int> = emptyList()
     ) {
+        val cleanCategory = if (category == "reality") "reality" else "series"
+        val cleanWatchedList = if (cleanCategory == "reality") normalizeWatchedSeasons(watchedSeasons) else emptyList()
+        val finalWatchedCount = if (cleanCategory == "reality") cleanWatchedList.size else seasonsWatched
         val data = hashMapOf<String, Any?>(
             "owner_email" to ownerEmail.trim().lowercase(),
             "title" to title,
             "seasons_total" to seasonsTotal,
-            "seasons_watched" to seasonsWatched,
+            "seasons_watched" to finalWatchedCount,
             "status" to status,
             "description" to description,
             "poster_path" to posterPath,
+            "category" to cleanCategory,
+            "watched_seasons" to cleanWatchedList,
             "updated_at" to System.currentTimeMillis()
         )
         if (!docId.isNullOrBlank()) {

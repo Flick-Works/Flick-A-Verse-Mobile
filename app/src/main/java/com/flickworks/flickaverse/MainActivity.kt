@@ -253,7 +253,14 @@ fun FlickAVerseHome(
                                     status = o.optString("status", "Plan to Watch"),
                                     description = if (o.isNull("description")) null else o.optString("description"),
                                     posterPath = if (o.isNull("posterPath")) null else o.optString("posterPath"),
-                                    docId = o.optString("docId", "")
+                                    docId = o.optString("docId", ""),
+                                    ownerEmail = o.optString("ownerEmail", userEmail),
+                                    category = if (o.optString("category", "series") == "reality") "reality" else "series",
+                                    watchedSeasons = o.optJSONArray("watchedSeasons")?.let { ws ->
+                                        buildList {
+                                            for (j in 0 until ws.length()) add(ws.optInt(j))
+                                        }.filter { it in 1..255 }.distinct().sorted()
+                                    } ?: emptyList()
                                 )
                             )
                         }
@@ -264,9 +271,12 @@ fun FlickAVerseHome(
     }
     var loading by remember { mutableStateOf(series.isEmpty()) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+    var activeSection by remember { mutableStateOf("series") }
+    var studioDefaultCategory by remember { mutableStateOf("series") }
     var activeStatus by remember { mutableStateOf("All") }
     var searchQuery by remember { mutableStateOf("") }
     var selectedSeries by remember { mutableStateOf<SeriesItem?>(null) }
+    var selectedIsReadOnly by remember { mutableStateOf(false) }
     var showAdminStudio by remember { mutableStateOf(false) }
     var showSuperAdmin by remember { mutableStateOf(false) }
     var inspectingUserEmail by remember { mutableStateOf<String?>(null) }
@@ -298,30 +308,38 @@ fun FlickAVerseHome(
         }
     }
 
+    fun writeSeriesCache(list: List<SeriesItem>) {
+        if (inspectingUserEmail != null) return
+        try {
+            val arr = JSONArray()
+            list.forEach { s ->
+                arr.put(JSONObject().apply {
+                    put("id", s.id)
+                    put("userId", s.userId)
+                    put("title", s.title)
+                    put("year", s.year ?: JSONObject.NULL)
+                    put("seasonsTotal", s.seasonsTotal)
+                    put("seasonsWatched", s.seasonsWatched)
+                    put("status", s.status)
+                    put("description", s.description ?: JSONObject.NULL)
+                    put("posterPath", s.posterPath ?: JSONObject.NULL)
+                    put("docId", s.docId)
+                    put("ownerEmail", s.ownerEmail)
+                    put("category", s.category)
+                    put("watchedSeasons", JSONArray(s.watchedSeasons))
+                })
+            }
+            cacheFile.writeText(arr.toString())
+        } catch (_: Exception) {}
+    }
+
     fun reloadSeries() {
         scope.launch {
             try {
                 val targetEmail = inspectingUserEmail ?: userEmail
                 val fresh = FirebaseRepo.fetchSeries(targetEmail)
                 series = fresh
-                try {
-                    val arr = JSONArray()
-                    fresh.forEach { s ->
-                        arr.put(JSONObject().apply {
-                            put("id", s.id)
-                            put("userId", s.userId)
-                            put("title", s.title)
-                            put("year", s.year ?: JSONObject.NULL)
-                            put("seasonsTotal", s.seasonsTotal)
-                            put("seasonsWatched", s.seasonsWatched)
-                            put("status", s.status)
-                            put("description", s.description ?: JSONObject.NULL)
-                            put("posterPath", s.posterPath ?: JSONObject.NULL)
-                            put("docId", s.docId)
-                        })
-                    }
-                    cacheFile.writeText(arr.toString())
-                } catch (_: Exception) {}
+                writeSeriesCache(fresh)
                 if (userRole == "super_admin") {
                     pendingApprovals = FirebaseRepo.listUsers(userEmail).count { it.status == "pending" }
                 }
@@ -343,6 +361,7 @@ fun FlickAVerseHome(
             isReadOnly = true,
             onSeriesClick = {
                 selectedSeries = it
+                selectedIsReadOnly = true
                 returnToProfile = true
             },
             onBack = { friendProfileEmail = null }
@@ -366,6 +385,7 @@ fun FlickAVerseHome(
             },
             onSeriesClick = {
                 selectedSeries = it
+                selectedIsReadOnly = false
                 showProfile = false
                 returnToProfile = true
             },
@@ -401,14 +421,24 @@ fun FlickAVerseHome(
         SeriesDetailScreen(
             item = selectedSeries!!,
             isDark = isDark,
+            ownerEmail = inspectingUserEmail ?: userEmail,
+            canEdit = !selectedIsReadOnly,
+            onSeasonToggled = { updated ->
+                selectedSeries = updated
+                val nextList = series.map { if (it.docId == updated.docId && updated.docId.isNotBlank()) updated else it }
+                series = nextList
+                writeSeriesCache(nextList)
+            },
             onEdit = {
                 editingItem = selectedSeries
+                studioDefaultCategory = selectedSeries!!.category
                 selectedSeries = null
                 bottomTab = 3
                 showAdminStudio = true
             },
             onBack = {
                 selectedSeries = null
+                selectedIsReadOnly = false
                 if (returnToProfile) {
                     showProfile = true
                     returnToProfile = false
@@ -419,14 +449,18 @@ fun FlickAVerseHome(
     }
 
     val statuses = listOf("All", "Plan to Watch", "Watching", "Completed", "On Hold", "Dropped")
-    val counts = remember(series) {
+    val sectionSeries = remember(series, activeSection) {
+        series.filter { if (activeSection == "reality") it.category == "reality" else it.category != "reality" }
+    }
+    val realityCount = remember(series) { series.count { it.category == "reality" } }
+    val counts = remember(sectionSeries) {
         statuses.associateWith { st ->
-            if (st == "All") series.size else series.count { it.status == st }
+            if (st == "All") sectionSeries.size else sectionSeries.count { it.status == st }
         }
     }
-    val filtered = remember(series, activeStatus, searchQuery) {
+    val filtered = remember(sectionSeries, activeStatus, searchQuery) {
         val q = searchQuery.trim().lowercase()
-        series.filter {
+        sectionSeries.filter {
             (activeStatus == "All" || it.status == activeStatus) &&
                 (q.isEmpty() || it.title.lowercase().contains(q))
         }
@@ -595,14 +629,19 @@ fun FlickAVerseHome(
                     ownerEmail = userEmail,
                     allSeries = series,
                     initialEdit = editingItem,
-                    onSaved = {
+                    initialCategory = studioDefaultCategory,
+                    onSaved = { savedCategory ->
                         editingItem = null
+                        studioDefaultCategory = "series"
+                        activeSection = if (savedCategory == "reality") "reality" else "series"
+                        activeStatus = "All"
                         showAdminStudio = false
                         bottomTab = 0
                         reloadSeries()
                     },
                     onBack = {
                         editingItem = null
+                        studioDefaultCategory = "series"
                         showAdminStudio = false
                         bottomTab = 0
                     }
@@ -689,6 +728,48 @@ fun FlickAVerseHome(
                     }
                 }
 
+                // Minimal Series / Reality Shows section toggle
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(colors.surfaceAlt)
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    listOf(
+                        "series" to "Series (${series.size - realityCount})",
+                        "reality" to "Reality Shows ($realityCount)"
+                    ).forEach { (key, label) ->
+                        val active = activeSection == key
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (active) colors.surface else Color.Transparent,
+                            shadowElevation = if (active && !isDark) 1.dp else 0.dp,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable {
+                                    activeSection = key
+                                    activeStatus = "All"
+                                }
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 7.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    label,
+                                    fontFamily = ManropeFont,
+                                    color = if (active) colors.textPrimary else colors.textSecondary,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // Quiet section header + hairline divider
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
@@ -731,13 +812,14 @@ fun FlickAVerseHome(
                             )
                             Text("Nothing here yet", fontFamily = ManropeFont, color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                             Text(
-                                "Add your first series",
+                                if (activeSection == "reality") "Add your first reality show" else "Add your first series",
                                 fontFamily = ManropeFont,
                                 color = colors.accent,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.clickable {
                                     editingItem = null
+                                    studioDefaultCategory = activeSection
                                     bottomTab = 3
                                     showAdminStudio = true
                                 }
@@ -757,7 +839,10 @@ fun FlickAVerseHome(
                                 item = item,
                                 colors = colors,
                                 modifier = Modifier.animateItem(),
-                                onClick = { selectedSeries = item }
+                                onClick = {
+                                    selectedIsReadOnly = false
+                                    selectedSeries = item
+                                }
                             )
                         }
                     }
@@ -899,6 +984,7 @@ private fun SeriesCard(
             ),
         verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
+        val watchedList = remember(item.watchedSeasons) { normalizeWatchedSeasons(item.watchedSeasons) }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -931,7 +1017,7 @@ private fun SeriesCard(
             }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 item.title,
                 fontFamily = ManropeFont,
@@ -941,6 +1027,40 @@ private fun SeriesCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            if (item.category == "reality" && watchedList.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    watchedList.take(3).forEach { num ->
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = colors.success.copy(alpha = 0.16f)
+                        ) {
+                            Text(
+                                "S$num",
+                                fontFamily = ManropeFont,
+                                color = colors.success,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
+                    if (watchedList.size > 3) {
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = colors.surfaceAlt
+                        ) {
+                            Text(
+                                "+${watchedList.size - 3}",
+                                fontFamily = ManropeFont,
+                                color = colors.textTertiary,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
+                }
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)

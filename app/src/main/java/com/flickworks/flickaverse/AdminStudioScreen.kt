@@ -65,7 +65,8 @@ fun AdminStudioScreen(
     ownerEmail: String,
     allSeries: List<SeriesItem>,
     initialEdit: SeriesItem?,
-    onSaved: () -> Unit,
+    initialCategory: String = "series",
+    onSaved: (String) -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -76,6 +77,17 @@ fun AdminStudioScreen(
     var isEditMode by remember(initialEdit) { mutableStateOf(initialEdit != null) }
     var selectedEdit by remember { mutableStateOf(initialEdit) }
     var pickerQuery by remember { mutableStateOf("") }
+    var category by remember(initialEdit, initialCategory) {
+        mutableStateOf(
+            if (initialEdit != null) initialEdit.category
+            else if (initialCategory == "reality") "reality"
+            else "series"
+        )
+    }
+    var watchedSeasons by remember(initialEdit) {
+        mutableStateOf(normalizeWatchedSeasons(initialEdit?.watchedSeasons))
+    }
+    var customSeasonInput by remember { mutableStateOf("") }
     var title by remember { mutableStateOf(initialEdit?.title ?: "") }
     var total by remember { mutableStateOf(initialEdit?.seasonsTotal?.toString() ?: "") }
     var watched by remember { mutableStateOf(initialEdit?.seasonsWatched?.toString() ?: "0") }
@@ -160,6 +172,9 @@ fun AdminStudioScreen(
     fun loadItem(item: SeriesItem?) {
         selectedEdit = item
         suppressSuggest = true
+        category = if (item?.category == "reality") "reality" else if (item == null && initialCategory == "reality") "reality" else "series"
+        watchedSeasons = normalizeWatchedSeasons(item?.watchedSeasons)
+        customSeasonInput = ""
         title = item?.title ?: ""
         total = item?.seasonsTotal?.toString() ?: ""
         watched = item?.seasonsWatched?.toString() ?: "0"
@@ -318,6 +333,44 @@ fun AdminStudioScreen(
 
         if (err.isNotEmpty()) {
             Text(err, color = colors.danger, fontFamily = ManropeFont, fontSize = 13.sp)
+        }
+
+        // Show type toggle (TV Series vs Reality Show)
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Show type", fontFamily = ManropeFont, color = colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(colors.surfaceAlt)
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                listOf("series" to "TV Series", "reality" to "Reality Show").forEach { (cat, label) ->
+                    val active = category == cat
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (active) colors.surface else Color.Transparent,
+                        shadowElevation = if (active && !isDark) 1.dp else 0.dp,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { category = cat }
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                label,
+                                fontFamily = ManropeFont,
+                                color = if (active) colors.textPrimary else colors.textSecondary,
+                                fontSize = 13.sp,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         // Poster + Title row (directly on canvas — no outer box clutter)
@@ -489,24 +542,160 @@ fun AdminStudioScreen(
             }
         }
 
-        // Seasons row
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedTextField(
-                value = total,
-                onValueChange = { total = it.filter { ch -> ch.isDigit() } },
-                label = { Text("Total seasons", fontFamily = ManropeFont, fontSize = 12.sp) },
-                singleLine = true,
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.weight(1f)
-            )
-            OutlinedTextField(
-                value = watched,
-                onValueChange = { watched = it.filter { ch -> ch.isDigit() } },
-                label = { Text("Watched", fontFamily = ManropeFont, fontSize = 12.sp) },
-                singleLine = true,
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.weight(1f)
-            )
+        // Seasons section (sequential for TV Series, non-sequential picker for Reality Shows)
+        if (category == "reality") {
+            val totalNum = total.toIntOrNull() ?: 0
+            val sortedPicked = normalizeWatchedSeasons(watchedSeasons)
+            val maxGrid = maxOf(totalNum, sortedPicked.maxOrNull() ?: 0, 1).coerceAtMost(60)
+            val seasonNums = (1..maxGrid).toList()
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = total,
+                    onValueChange = { total = it.filter { ch -> ch.isDigit() } },
+                    label = { Text("Total seasons (e.g. 20 for Bigg Boss)", fontFamily = ManropeFont, fontSize = 12.sp) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = colors.surface,
+                    border = BorderStroke(0.5.dp, colors.hairline),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (sortedPicked.isNotEmpty()) {
+                                    "Watched: ${sortedPicked.size}${if (totalNum > 0) "/$totalNum" else ""}"
+                                } else {
+                                    "Pick seasons watched"
+                                },
+                                fontFamily = ManropeFont,
+                                color = colors.textPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                if (totalNum > 0) {
+                                    Text(
+                                        "Select all",
+                                        fontFamily = ManropeFont,
+                                        color = colors.success,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.clickable {
+                                            watchedSeasons = (1..totalNum).toList()
+                                            status = "Completed"
+                                        }
+                                    )
+                                }
+                                if (sortedPicked.isNotEmpty()) {
+                                    Text(
+                                        "Clear",
+                                        fontFamily = ManropeFont,
+                                        color = colors.textTertiary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.clickable { watchedSeasons = emptyList() }
+                                    )
+                                }
+                            }
+                        }
+
+                        if (sortedPicked.isNotEmpty()) {
+                            Text(
+                                sortedPicked.joinToString(", ") { "S$it" },
+                                fontFamily = ManropeFont,
+                                color = colors.success,
+                                fontSize = 12.sp
+                            )
+                        }
+
+                        SeasonChecklistGrid(
+                            seasonNumbers = seasonNums,
+                            watchedSeasons = sortedPicked,
+                            colors = colors,
+                            enabled = true,
+                            onToggle = { num ->
+                                val next = if (sortedPicked.contains(num)) {
+                                    sortedPicked.filterNot { it == num }
+                                } else {
+                                    (sortedPicked + num).sorted()
+                                }
+                                watchedSeasons = next
+                                if (totalNum > 0 && next.size >= totalNum) {
+                                    status = "Completed"
+                                }
+                            }
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = customSeasonInput,
+                                onValueChange = { customSeasonInput = it.filter { ch -> ch.isDigit() } },
+                                placeholder = { Text("Season # (e.g. 20)", fontFamily = ManropeFont, fontSize = 12.sp, color = colors.textTertiary) },
+                                singleLine = true,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f)
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = colors.surfaceAlt,
+                                border = BorderStroke(0.5.dp, colors.hairline),
+                                modifier = Modifier
+                                    .height(50.dp)
+                                    .clickable {
+                                        val n = customSeasonInput.toIntOrNull() ?: return@clickable
+                                        if (n !in 1..255) return@clickable
+                                        watchedSeasons = normalizeWatchedSeasons(watchedSeasons + n)
+                                        if (n > totalNum) total = n.toString()
+                                        customSeasonInput = ""
+                                    }
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("+ Add", fontFamily = ManropeFont, color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = total,
+                    onValueChange = { total = it.filter { ch -> ch.isDigit() } },
+                    label = { Text("Total seasons", fontFamily = ManropeFont, fontSize = 12.sp) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = watched,
+                    onValueChange = { watched = it.filter { ch -> ch.isDigit() } },
+                    label = { Text("Watched", fontFamily = ManropeFont, fontSize = 12.sp) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
 
         // Status chips
@@ -570,7 +759,7 @@ fun AdminStudioScreen(
                             saving = true
                             try {
                                 FirebaseRepo.deleteSeries(selectedEdit!!.docId)
-                                onSaved()
+                                onSaved(selectedEdit!!.category)
                             } catch (e: Exception) {
                                 err = e.message ?: "Delete failed"
                                 saving = false
@@ -592,26 +781,30 @@ fun AdminStudioScreen(
                         return@Button
                     }
                     val t = total.toIntOrNull() ?: 0
-                    val w = watched.toIntOrNull() ?: 0
-                    if (t > 0 && w > t) {
+                    val cleanPicked = if (category == "reality") normalizeWatchedSeasons(watchedSeasons) else emptyList()
+                    val w = if (category == "reality") cleanPicked.size else (watched.toIntOrNull() ?: 0)
+                    if (category != "reality" && t > 0 && w > t) {
                         err = "Watched cannot exceed total seasons."
                         return@Button
                     }
-                    val finalStatus = if (t > 0 && w == t) "Completed" else status
+                    val finalStatus = if (t > 0 && w >= t) "Completed" else status
+                    val targetOwner = selectedEdit?.ownerEmail?.ifBlank { ownerEmail } ?: ownerEmail
                     scope.launch {
                         saving = true
                         try {
                             FirebaseRepo.saveSeries(
                                 docId = selectedEdit?.docId,
-                                ownerEmail = ownerEmail,
+                                ownerEmail = targetOwner,
                                 title = title.trim(),
                                 seasonsTotal = t,
                                 seasonsWatched = w,
                                 status = finalStatus,
                                 description = desc.trim().ifEmpty { null },
-                                posterPath = posterUrl.trim().ifEmpty { null }
+                                posterPath = posterUrl.trim().ifEmpty { null },
+                                category = category,
+                                watchedSeasons = cleanPicked
                             )
-                            onSaved()
+                            onSaved(category)
                         } catch (e: Exception) {
                             err = e.message ?: "Save failed"
                             saving = false
